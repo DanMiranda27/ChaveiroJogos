@@ -12,7 +12,7 @@ import uuid
 import streamlit as st
 import streamlit.components.v1 as components
 
-from drive_storage import build_drive_service, download_rom, list_rom_files, load_catalog, save_catalog
+from drive_storage import build_drive_service, diagnose_rom_folder, download_rom, list_rom_files, load_catalog, save_catalog
 
 APP_URL_DEFAULT = "https://chaveirojogos.streamlit.app"
 DEFAULT_ROM_FOLDER_ID = "168WNO7VUjxABSk_dsI9BobaYWDGicYBy"
@@ -369,6 +369,29 @@ def render_admin(service, folder_id: str, catalog_id: str):
             language="toml",
         )
         st.warning("Configure esses valores em Streamlit Cloud → App settings → Secrets. O conteúdo da credencial deve ficar somente nos Secrets.")
+
+        st.divider()
+        st.subheader("Diagnóstico da pasta ROMs")
+        st.caption("Use este teste se algum arquivo enviado ao Drive não aparecer na lista de jogos.")
+        if st.button("Verificar acesso e arquivos da pasta ROMs", key="diagnose_rom_folder"):
+            try:
+                report = diagnose_rom_folder(service, folder_id)
+                st.success(f"A conta de serviço conseguiu acessar a pasta “{report['folder_name']}”.")
+                st.write(f"Arquivos e subpastas diretamente dentro dela: **{report['total_children']}**.")
+                st.write(f"Arquivos com extensão reconhecida: **{len(report['recognized'])}**.")
+                if report["recognized"]:
+                    st.write("ROMs reconhecidas:")
+                    st.dataframe(report["recognized"], use_container_width=True, hide_index=True)
+                if report["unrecognized"]:
+                    st.write("Outros arquivos encontrados (não são tratados como ROM):")
+                    st.dataframe(report["unrecognized"], use_container_width=True, hide_index=True)
+                if not report["total_children"]:
+                    st.warning("A pasta está vazia para a conta de serviço. Confira se o arquivo foi enviado diretamente para esta pasta e se ela foi compartilhada com a conta de serviço.")
+                elif not report["recognized"]:
+                    st.warning("Há arquivos na pasta, mas nenhum usa uma extensão aceita: .sfc, .smc, .fig, .gd3, .gd7, .dx2, .bsx ou .swc.")
+            except Exception as exc:
+                st.error("Não foi possível listar o conteúdo da pasta ROMs.")
+                st.code(str(exc))
 
 
 def render_customer_game(token: str):
