@@ -177,19 +177,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   width:100%;height:100%;min-height:0;padding:0;margin:0;
   overflow:hidden;background:#05070c;border:0;border-radius:0
 }
-#chaveiro-player-root.is-playing .top{
-  position:absolute;z-index:10002;top:8px;left:8px;right:8px;
-  display:flex;align-items:center;justify-content:flex-end;gap:8px;
-  width:auto;max-width:none;height:44px;margin:0;pointer-events:none
-}
-#chaveiro-player-root.is-playing .top .name,
-#chaveiro-player-root.is-playing .top .hint{display:none}
-#chaveiro-player-root.is-playing .exit-fullscreen{
-  pointer-events:auto;min-width:132px;min-height:42px;padding:10px 14px;
-  border:1px solid rgba(255,255,255,.42);border-radius:999px;
-  background:rgba(13,22,39,.9);color:#fff;font-size:11px;font-weight:800;
-  box-shadow:0 3px 14px rgba(0,0,0,.5);touch-action:manipulation
-}
+#chaveiro-player-root.is-playing .top{display:none}
 #chaveiro-player-root.is-playing #game{
   position:absolute;inset:0;flex:none;width:100%!important;height:100%!important;
   min-height:0!important;max-height:none!important;margin:0;overflow:hidden
@@ -258,7 +246,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
  #chaveiro-player-root.is-playing #console{padding:5px}
  #chaveiro-player-root.is-playing .name{font-size:12px}
  #chaveiro-player-root.is-playing #game{height:calc(100vh - 42px);height:calc(100dvh - 42px)}
- .exit-fullscreen{padding:7px 9px;font-size:9px}
  #chaveiro-player-root.is-playing .exit-fullscreen{min-width:124px;min-height:42px;padding:9px 12px;font-size:10px}
  #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{min-width:50px!important;min-height:50px!important}
  #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg{width:29px!important;height:29px!important}
@@ -279,7 +266,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   <div class="top">
     <div class="name">🎮 __TITLE_HTML__</div>
     <div class="hint">Modo de jogo</div>
-    <button id="exit-fullscreen" class="exit-fullscreen" type="button">SAIR DA TELA CHEIA</button>
   </div>
   <div id="game"></div>
   <div class="foot">Controles virtuais disponíveis no celular</div>
@@ -295,7 +281,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   const intro = document.getElementById("intro");
   const consolePanel = document.getElementById("console");
   const playButton = document.getElementById("play");
-  const exitButton = document.getElementById("exit-fullscreen");
   let gameStarted = false;
 
   function updateRotateHint() {
@@ -359,24 +344,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
     document.body.appendChild(loader);
 
     displayRequest.catch(function() {});
-  });
-
-  exitButton.addEventListener("click", async function() {
-    try {
-      if (document.fullscreenElement && document.exitFullscreen) {
-        await document.exitFullscreen();
-      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
-        document.webkitExitFullscreen();
-      }
-    } catch (error) {
-      // The game remains usable in its embedded layout.
-    }
-    root.classList.remove("is-playing", "show-rotate-hint");
-    try {
-      if (screen.orientation && typeof screen.orientation.unlock === "function") {
-        screen.orientation.unlock();
-      }
-    } catch (error) {}
   });
 
   document.addEventListener("fullscreenchange", function() {
