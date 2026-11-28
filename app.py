@@ -101,14 +101,13 @@ def safe_name(name: str) -> str:
 
 
 def get_base_url() -> str:
-    return get_secret_or_env("PUBLIC_APP_URL", "").rstrip("/")
+    return get_secret_or_env("PUBLIC_APP_URL", "https://chaveirojogos.streamlit.app").rstrip("/")
 
 
 def game_url(game) -> str:
-    # Streamlit's documented static-file route is app/static/<relative path>.
-    relative = f"app/static/roms/{quote(game['filename'])}"
-    base = get_base_url()
-    return f"{base}/{relative}" if base else relative
+    # Root-relative path works both locally and on Streamlit Community Cloud.
+    # Static serving must be enabled in .streamlit/config.toml.
+    return f"/app/static/roms/{quote(game['filename'])}"
 
 
 def nfc_url(game_id: str) -> str:
@@ -242,13 +241,23 @@ def render_admin():
         else:
             try:
                 original_name, rom_bytes = extract_rom(uploaded)
-                game_id = uuid.uuid4().hex[:12]
-                filename = f"{game_id}_{safe_name(original_name)}"
+                # Reserve the stable ID "umk3" for the Mortal Kombat NFC tag.
+                is_umk3 = title.strip().casefold() == "ultimate mortal kombat 3"
+                game_id = "umk3" if is_umk3 else uuid.uuid4().hex[:12]
+                filename = "ultimate_mortal_kombat_3.sfc" if is_umk3 else f"{game_id}_{safe_name(original_name)}"
                 target = ROMS_DIR / filename
                 target.write_bytes(rom_bytes)
                 with db() as conn:
                     conn.execute(
-                        "INSERT INTO games (id, title, filename, description, bundled) VALUES (?, ?, ?, ?, 0)",
+                        """
+                        INSERT INTO games (id, title, filename, description, bundled)
+                        VALUES (?, ?, ?, ?, 0)
+                        ON CONFLICT(id) DO UPDATE SET
+                            title=excluded.title,
+                            filename=excluded.filename,
+                            description=excluded.description,
+                            bundled=0
+                        """,
                         (game_id, title.strip(), filename, description.strip()),
                     )
                 st.success(f"'{title.strip()}' foi adicionado. Tamanho da ROM: {len(rom_bytes):,} bytes.")
