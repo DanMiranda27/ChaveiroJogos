@@ -81,3 +81,15 @@ Use somente ROMs que você tenha autorização para armazenar e executar.
 ## 6. Execução local no Windows
 
 O arquivo iniciar.bat continua sendo usado apenas para iniciar o app localmente. Para testar localmente, crie .streamlit/secrets.toml com os mesmos Secrets do Streamlit Cloud. O arquivo de Secrets não deve ser versionado.
+
+## Tela de apresentação personalizada por jogo
+
+Cada jogo pode ter uma imagem de fundo própria, exibida depois da leitura da tag NFC e antes de iniciar o emulador.
+
+1. Coloque a imagem JPG, PNG ou WEBP diretamente na mesma pasta privada `ROMs` do Google Drive.
+2. Use uma imagem horizontal, preferencialmente 16:9, com até 8 MiB.
+3. No painel administrativo, abra **Jogos**.
+4. No cadastro, selecione a imagem de apresentação; para jogos já cadastrados, use o formulário **Imagem de fundo desta apresentação**.
+5. Salve. Todas as etiquetas associadas ao jogo passarão a usar essa imagem.
+
+Não é necessário criar outra pasta, conceder novas permissões ou adicionar Secrets. O fundo é lido do Drive pela conta de serviço e enviado ao navegador junto da página do jogo. A tela mostra o título e o botão **JOGAR AGORA**; o emulador só é iniciado depois do toque, o que também ajuda a liberar o áudio no navegador.
