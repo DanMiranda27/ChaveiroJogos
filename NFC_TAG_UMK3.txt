@@ -1,0 +1,4 @@
+Registro NFC do jogo Ultimate Mortal Kombat 3
+Tipo de registro: URL/URI
+URL sugerida (grave somente depois de confirmar esse subdomínio no Streamlit Cloud):
+https://snes-nfc-umk3-library.streamlit.app/?game=umk3
