@@ -1,68 +1,83 @@
-# SNES NFC — Biblioteca de jogos para navegador
+# ChaveiroJogos — jogos individuais por NFC
 
-Aplicativo Streamlit com EmulatorJS. Esta versão já inclui **Ultimate Mortal Kombat 3** (ROM SFC extraída do ZIP enviado para este projeto). O jogo tem ID fixo `umk3`, utilizado no endereço da etiqueta NFC.
+Aplicativo Streamlit com EmulatorJS e armazenamento privado no Google Drive. O visitante que lê uma etiqueta NFC recebe somente o jogo associado ao token. A biblioteca não é exibida na página do cliente.
 
-## 1. Executar no Windows
+## Como funciona
 
-1. Instale Python 3.10 ou superior.
-2. Extraia esta pasta para um local permanente.
-3. Dê dois cliques em `iniciar.bat`.
-4. Na primeira execução, o arquivo cria o ambiente virtual e instala as dependências. Depois, inicia o Streamlit e abre o navegador.
+- As ROMs ficam em uma pasta privada do Google Drive.
+- O Streamlit autentica usando uma conta de serviço do Google Cloud.
+- O painel administrativo cadastra ROMs que encontra na pasta.
+- Cada chaveiro recebe um token aleatório exclusivo.
+- A etiqueta abre https://chaveirojogos.streamlit.app/?tag=TOKEN.
+- O app valida o token, localiza o jogo e entrega somente aquela ROM ao navegador.
+- Uma etiqueta pode ser revogada sem afetar outras etiquetas do mesmo jogo.
 
-O `iniciar.bat` é apenas para execução local no Windows. Ele não é usado pelo Streamlit Community Cloud.
+Conta proprietária do Drive: nossogpt.2025@gmail.com.
 
-## 2. Publicar no GitHub + Streamlit Community Cloud
+## 1. Estrutura no Google Drive
 
-**Atenção à privacidade:** o pacote inclui uma ROM comercial enviada pelo usuário. Não coloque a ROM em um repositório público nem torne o app público sem ter autorização para disponibilizar o arquivo. Um arquivo incluído em `static/` pode ser acessado por URL direta.
+Crie uma pasta privada chamada ChaveiroJogos e dentro dela:
+- uma pasta chamada ROMs, para os arquivos de jogo;
+- um arquivo chamado catalog.json, diretamente na pasta principal.
 
-1. Crie um repositório **privado** no GitHub.
-2. Envie para ele o conteúdo desta pasta, incluindo `app.py`, `requirements.txt`, `.streamlit/config.toml` e `static/roms/`.
-3. Acesse `https://share.streamlit.io/`, conecte o GitHub e clique em **Create app**.
-4. Selecione o repositório, branch `main` e arquivo principal `app.py`.
-5. No campo **App URL**, tente reservar o subdomínio `snes-nfc-umk3-library`. Se estiver disponível, a URL será `https://snes-nfc-umk3-library.streamlit.app`.
-6. Em **Advanced settings / Secrets** durante a criação, ou depois em **App settings → Secrets**, configure:
+O arquivo catalog.json deve iniciar com:
 
-```toml
-PUBLIC_APP_URL = "https://snes-nfc-umk3-library.streamlit.app"
-ADMIN_PASSWORD = "SUA_SENHA_FORTE"
-```
+    {
+      "schema_version": 1,
+      "games": [],
+      "tags": []
+    }
 
-Se escolher outro subdomínio, substitua o valor de `PUBLIC_APP_URL` pelo endereço real do seu app.
+Mantenha o acesso geral dos dois recursos como Restrito. Não use "Qualquer pessoa com o link".
 
-### Privacidade no Streamlit Cloud
+## 2. Permissões para a conta de serviço
 
-O Community Cloud permite tornar o app privado. Nesse modo, o celular que ler a tag precisará entrar no Streamlit com uma conta autorizada como visualizadora. Apps privados podem ser compartilhados com visualizadores convidados. A disponibilidade e o limite de apps privados dependem das regras atuais da conta do Community Cloud. Para que qualquer pessoa abra o jogo sem autenticação, seria necessário tornar o app público, o que também deixaria a ROM acessível; não faça isso sem os direitos necessários.
+Conta de serviço:
+chaveirojogos-app@chaveirojogos.iam.gserviceaccount.com
 
-## 3. Tag NFC para Ultimate Mortal Kombat 3
+Compartilhe somente:
+- Pasta ROMs: permissão Leitor.
+- Arquivo catalog.json: permissão Editor.
 
-O identificador do jogo é fixo: `umk3`.
+Não é necessário compartilhar a pasta principal ChaveiroJogos. A conta de serviço não precisa de acesso ao restante do Drive.
 
-Se o subdomínio `snes-nfc-umk3-library` for aceito no Streamlit Cloud, grave exatamente esta URL na tag:
+## 3. Secrets do Streamlit Cloud
 
-```text
-https://snes-nfc-umk3-library.streamlit.app/?game=umk3
-```
+Abra o app em https://share.streamlit.io/, entre em App settings → Secrets e configure:
 
-O arquivo `NFC_TAG_UMK3.txt` também contém esse endereço. No aplicativo de gravação NFC, escolha gravar um registro do tipo **URL/URI**. O app apenas fornece o endereço; a escrita física da etiqueta é feita pelo celular.
+    PUBLIC_APP_URL = "https://chaveirojogos.streamlit.app"
+    ADMIN_PASSWORD = "CRIE_UMA_SENHA_FORTE"
+    DRIVE_ROM_FOLDER_ID = "168WNO7VUjxABSk_dsI9BobaYWDGicYBy"
+    DRIVE_CATALOG_FILE_ID = "14d-QCDHfBnvdu4f8fHayfuxNTOomUKXU"
 
-**Importante:** só grave a URL definitiva depois que o Streamlit Cloud confirmar o subdomínio. Se escolher outro endereço, atualize o domínio no texto antes de gravar. A tag não deve conter `localhost`, pois esse endereço só funciona no próprio computador.
+    GCP_SERVICE_ACCOUNT_JSON = '''
+    COLE AQUI O CONTEUDO COMPLETO DO ARQUIVO JSON BAIXADO DO GOOGLE CLOUD
+    '''
 
-## 4. Adicionar mais jogos
+Importante: substitua o texto de exemplo pelo JSON completo, preservando as aspas e as sequências \n do campo private_key. O delimitador triplo de aspas simples deve ficar antes e depois do JSON, sem indentação dentro do conteúdo. Nunca adicione esse arquivo ao GitHub ou envie sua chave privada em mensagens.
 
-- Localmente: use **Gerenciar jogos** e envie um arquivo `.sfc`, `.smc` ou `.zip` contendo exatamente uma ROM reconhecida.
-- No Streamlit Cloud: para que o jogo permaneça disponível após reinicializações, inclua o arquivo autorizado em `static/roms/` no repositório e faça commit/push.
+## 4. Cadastrar jogos e criar tags
 
-Extensões SNES reconhecidas: `.sfc`, `.smc`, `.fig`, `.gd3`, `.gd7`, `.dx2`, `.bsx` e `.swc`.
+Abra:
+https://chaveirojogos.streamlit.app/?admin=1
 
-## 5. Persistência e limites
+1. Entre com ADMIN_PASSWORD.
+2. Envie as ROMs permitidas para a pasta ROMs no Drive.
+3. Na aba Jogos, selecione uma ROM e cadastre o título.
+4. Na aba Etiquetas NFC, selecione o jogo e gere um link individual.
+5. Grave o link no chip NFC como registro URL/URI.
+6. Para bloquear uma etiqueta, use Revogar no painel.
 
-O Streamlit Community Cloud serve arquivos que já estão no repositório. Arquivos gerados durante a execução, como ROMs enviados pelo uploader, não têm persistência garantida entre sessões, reinicializações ou novos deploys. Portanto, para a biblioteca do Cloud, adicione novas ROMs ao repositório em vez de depender do uploader. O app registra automaticamente novos arquivos encontrados em `static/roms/`.
+O título Ultimate Mortal Kombat 3 recebe o ID interno fixo umk3. O arquivo ROM precisa estar no Drive e ser cadastrado no painel antes de gerar a etiqueta.
 
-## 6. Tecnologia
+## 5. Experiência do cliente e limites
 
-- Streamlit para biblioteca e administração.
-- EmulatorJS via CDN, com núcleo SNES (`snes`).
-- A emulação acontece no dispositivo do usuário.
-- O áudio pode exigir interação inicial por restrições do navegador.
+Sem token, o visitante vê somente a tela de aproximação. Com token válido, vê somente o jogo correspondente. O painel administrativo exige senha e não aparece para o cliente.
 
-Use somente jogos/ROMs que você tenha autorização legal para armazenar e executar.
+O token é uma credencial de acesso: quem copiar a URL pode usar aquele acesso até a revogação. A ROM precisa ser transmitida ao navegador para emulação, então um usuário tecnicamente habilidoso poderá copiar o arquivo depois de recebê-lo. Esta arquitetura protege a biblioteca privada e permite revogar links, mas não impede cópia local.
+
+Use somente ROMs que você tenha autorização para armazenar e executar.
+
+## 6. Execução local no Windows
+
+O arquivo iniciar.bat continua sendo usado apenas para iniciar o app localmente. Para testar localmente, crie .streamlit/secrets.toml com os mesmos Secrets do Streamlit Cloud. O arquivo de Secrets não deve ser versionado.
