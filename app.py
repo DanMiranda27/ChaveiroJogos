@@ -241,7 +241,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
  #chaveiro-player-root.is-playing #console{padding:5px}
  #chaveiro-player-root.is-playing .name{font-size:12px}
  #chaveiro-player-root.is-playing #game{height:calc(100vh - 42px);height:calc(100dvh - 42px)}
- #chaveiro-player-root.is-playing .exit-fullscreen{min-width:124px;min-height:42px;padding:9px 12px;font-size:10px}
  #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{min-width:50px!important;min-height:50px!important}
  #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg{width:29px!important;height:29px!important}
  #chaveiro-player-root #play{width:min(100%,340px);min-width:0}
