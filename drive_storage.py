@@ -125,7 +125,9 @@ def diagnose_rom_folder(service, folder_id: str) -> dict[str, Any]:
         raise ValueError("O ID configurado não aponta para uma pasta do Google Drive.")
     children = list_folder_children(service, folder_id)
     recognized = []
+    images = []
     unrecognized = []
+    image_extensions = {".jpg", ".jpeg", ".png", ".webp"}
     for item in children:
         name = str(item.get("name", ""))
         ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else "(sem extensão)"
@@ -137,6 +139,8 @@ def diagnose_rom_folder(service, folder_id: str) -> dict[str, Any]:
         }
         if ext in ALLOWED_EXTENSIONS:
             recognized.append(row)
+        elif ext in image_extensions:
+            images.append(row)
         else:
             unrecognized.append(row)
     return {
@@ -144,8 +148,60 @@ def diagnose_rom_folder(service, folder_id: str) -> dict[str, Any]:
         "can_list_children": folder.get("capabilities", {}).get("canListChildren"),
         "total_children": len(children),
         "recognized": recognized,
+        "images": images,
         "unrecognized": unrecognized,
     }
+
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+IMAGE_MIME_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+def list_image_files(service, folder_id: str) -> list[dict[str, Any]]:
+    """List supported presentation images stored directly in the ROM folder."""
+    images = []
+    for item in list_folder_children(service, folder_id):
+        name = str(item.get("name", ""))
+        ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if ext in IMAGE_EXTENSIONS:
+            size = int(item.get("size", 0) or 0)
+            if 0 < size <= 8 * 1024 * 1024:
+                images.append(item)
+    return images
+
+
+def download_cover_image(service, file_id: str, folder_id: str) -> tuple[bytes, str]:
+    """Download an image only when it is a supported file directly inside ROMs."""
+    metadata = service.files().get(
+        fileId=file_id,
+        fields="id,name,mimeType,size,parents",
+        supportsAllDrives=True,
+    ).execute()
+    if folder_id not in metadata.get("parents", []):
+        raise ValueError("A imagem precisa estar diretamente na pasta ROMs configurada.")
+    name = str(metadata.get("name", ""))
+    ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in IMAGE_EXTENSIONS:
+        raise ValueError("Formato de imagem não aceito. Use JPG, PNG ou WEBP.")
+    size = int(metadata.get("size", 0) or 0)
+    if size <= 0 or size > 8 * 1024 * 1024:
+        raise ValueError("A imagem deve ter até 8 MiB.")
+    data = service.files().get_media(
+        fileId=file_id,
+        supportsAllDrives=True,
+    ).execute()
+    if not isinstance(data, bytes):
+        data = bytes(data)
+    if len(data) > 8 * 1024 * 1024:
+        raise ValueError("A imagem ultrapassou o limite de 8 MiB.")
+    mime = IMAGE_MIME_TYPES[ext]
+    return data, mime
+
 
 
 def inspect_rom_file(service, file_id: str, folder_id: str) -> dict[str, Any]:
