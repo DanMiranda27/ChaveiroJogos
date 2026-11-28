@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import os
+
+# Work around Arrow's bundled mimalloc/thread initialization SIGSEGV on Streamlit Cloud.
+# This must be set before importing Streamlit or any dependency that can load PyArrow.
+os.environ.setdefault("ARROW_DEFAULT_MEMORY_POOL", "system")
+
 import base64
 import datetime as dt
 import html
 import hmac
 import json
-import os
 import secrets
 import uuid
 
@@ -465,10 +470,12 @@ def render_admin(service, folder_id: str, catalog_id: str):
                 st.write(f"Arquivos com extensão reconhecida: **{len(report['recognized'])}**.")
                 if report["recognized"]:
                     st.write("ROMs reconhecidas:")
-                    st.dataframe(report["recognized"], use_container_width=True, hide_index=True)
+                    for item in report["recognized"]:
+                        st.write(f"• {item['name']} — {item['extension']} — {item['size']} bytes")
                 if report["unrecognized"]:
                     st.write("Outros arquivos encontrados (não são tratados como ROM):")
-                    st.dataframe(report["unrecognized"], use_container_width=True, hide_index=True)
+                    for item in report["unrecognized"]:
+                        st.write(f"• {item['name']} — {item['extension']} — {item['size']} bytes")
                 if not report["total_children"]:
                     st.warning("A pasta está vazia para a conta de serviço. Confira se o arquivo foi enviado diretamente para esta pasta e se ela foi compartilhada com a conta de serviço.")
                 elif not report["recognized"]:
