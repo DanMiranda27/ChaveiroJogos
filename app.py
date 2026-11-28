@@ -317,13 +317,13 @@ def render_admin(service, folder_id: str, catalog_id: str):
                     cover_files = list_image_files(service, folder_id)
                 except Exception:
                     cover_files = []
-                cover_choices = {"": "Sem imagem de fundo (usar fundo padrão)"}
+                cover_choices = {"": "Sem capa (usar apresentação padrão)"}
                 cover_choices.update({item["id"]: item["name"] for item in cover_files})
                 selected_cover_id = st.selectbox(
-                    "Imagem de apresentação (opcional)",
+                    "Capa do jogo (opcional)",
                     options=list(cover_choices),
                     format_func=lambda value: cover_choices[value],
-                    help="Envie uma imagem JPG, PNG ou WEBP para a mesma pasta ROMs no Google Drive.",
+                    help="Envie uma imagem JPG, PNG ou WEBP para a mesma pasta ROMs no Google Drive. A imagem será exibida como capa, sem ser cortada.",
                 )
                 submitted = st.form_submit_button("Cadastrar jogo", type="primary", use_container_width=True)
             if submitted:
@@ -360,7 +360,7 @@ def render_admin(service, folder_id: str, catalog_id: str):
         except Exception as exc:
             cover_files = []
             st.warning(f"Não foi possível listar as imagens de apresentação: {exc}")
-        cover_choices = {"": "Sem imagem de fundo (usar fundo padrão)"}
+        cover_choices = {"": "Sem capa (usar apresentação padrão)"}
         cover_choices.update({item["id"]: item["name"] for item in cover_files})
         if not catalog["games"]:
             st.caption("Nenhum jogo cadastrado.")
@@ -375,24 +375,24 @@ def render_admin(service, folder_id: str, catalog_id: str):
                     selected_index = cover_options.index(current_cover) if current_cover in cover_options else 0
                     with st.form(f"cover_form_{game['id']}"):
                         chosen_cover = st.selectbox(
-                            "Imagem de fundo desta apresentação",
+                            "Capa do jogo",
                             options=cover_options,
                             index=selected_index,
                             format_func=lambda value: cover_choices[value],
                             key=f"cover_select_{game['id']}",
                         )
-                        save_cover = st.form_submit_button("Salvar imagem de fundo")
+                        save_cover = st.form_submit_button("Salvar capa do jogo")
                     if save_cover:
                         game["cover_file_id"] = chosen_cover or None
                         game["cover_filename"] = cover_choices.get(chosen_cover, "") if chosen_cover else ""
                         try:
                             save_catalog(service, catalog_id, catalog)
-                            st.success("Imagem de apresentação atualizada. Todas as tags deste jogo usarão esse fundo.")
+                            st.success("Capa atualizada. Todas as tags deste jogo usarão essa capa.")
                             st.rerun()
                         except Exception as exc:
                             st.error(f"Não foi possível atualizar a imagem: {exc}")
                 else:
-                    st.caption("Para adicionar um fundo, envie uma imagem JPG, PNG ou WEBP para a pasta ROMs no Google Drive.")
+                    st.caption("Para adicionar uma capa, envie uma imagem JPG, PNG ou WEBP para a pasta ROMs no Google Drive.")
                 left, right = st.columns([4, 1])
                 with left:
                     st.caption(f"Imagem atual: {game.get('cover_filename') or 'Fundo padrão'}")
