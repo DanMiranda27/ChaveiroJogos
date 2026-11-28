@@ -101,111 +101,109 @@ def drive_service_and_ids():
 def make_player_html(title: str, description: str, rom_data: bytes, cover_data_uri: str = "") -> str:
     encoded_rom = base64.b64encode(rom_data).decode("ascii")
     safe_title = html.escape(title)
-    safe_description = html.escape(description or "")
+    safe_description = html.escape(description or "Prepare-se para jogar. Sua aventura começa aqui.")
     safe_cover_uri = html.escape(cover_data_uri, quote=True)
     rom_js = json.dumps(encoded_rom)
     data_js = json.dumps(EMULATOR_DATA)
 
     if safe_cover_uri:
         cover_markup = (
-            f'<div class="cover-frame">'
-            f'<img class="cover-image" src="{safe_cover_uri}" alt="Capa de {safe_title}">'
-            f'</div>'
+            '<div class="cover-frame">'
+            '<img class="cover-image" src="' + safe_cover_uri
+            + '" alt="Capa de ' + html.escape(title, quote=True) + '">'
+            '</div>'
         )
     else:
         cover_markup = (
             '<div class="cover-frame cover-placeholder">'
-            '<div class="placeholder-icon">🎮</div>'
-            '<div class="placeholder-label">CAPA INDISPONÍVEL</div>'
+            '<span class="placeholder-icon">🎮</span>'
+            '<span class="placeholder-label">CAPA DO JOGO</span>'
             '</div>'
         )
 
-    return f"""<!doctype html>
+    template = """<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-*{{box-sizing:border-box}}
-html,body{{margin:0;padding:0;background:#080c16;color:#fff;font-family:Arial,sans-serif}}
-#intro{{
-  min-height:700px;height:auto;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding:34px 22px 38px;background:radial-gradient(circle at 50% 18%,#263a60 0%,#17243d 38%,#080c16 82%);
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#080c16;color:#fff;font-family:Arial,sans-serif}
+#intro{
+  min-height:680px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:32px 20px;background:radial-gradient(circle at 50% 18%,#263a60 0%,#17243d 40%,#080c16 85%);
   border:1px solid #293751;border-radius:18px;overflow:hidden;text-align:center
-}}
-.cover-frame{{
-  display:flex;align-items:center;justify-content:center;max-width:min(78vw,330px);
-  min-height:120px;margin:0 auto 25px;padding:8px;border:1px solid rgba(255,255,255,.20);
-  border-radius:11px;background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.035));
-  box-shadow:0 20px 55px rgba(0,0,0,.48),0 0 34px rgba(105,125,255,.13)
-}}
-.cover-image{{display:block;max-width:min(72vw,310px);max-height:min(39vh,360px);width:auto;height:auto;
-  object-fit:contain;border-radius:4px}}
-.cover-placeholder{{width:220px;height:285px;flex-direction:column;gap:12px;color:#aab7cd}}
-.placeholder-icon{{font-size:48px;opacity:.8}}
-.placeholder-label{{font-size:10px;letter-spacing:.18em}}
-.intro-content{{width:100%;max-width:760px;text-align:center}}
-.eyebrow{{display:inline-block;padding:7px 13px;border:1px solid rgba(255,255,255,.27);border-radius:30px;
-  background:rgba(8,12,22,.42);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e8f3}}
-h1{{font-size:clamp(27px,5.5vw,48px);line-height:1.04;margin:15px 0 9px;font-weight:900;letter-spacing:-.04em;
-  text-shadow:0 3px 18px rgba(0,0,0,.55)}}
-.desc{{font-size:clamp(13px,2vw,16px);color:#cbd5e5;margin:0 auto 22px;max-width:620px;line-height:1.5}}
-#play{{border:0;border-radius:999px;padding:16px 34px;background:linear-gradient(135deg,#8274ff,#5d55e8);color:#fff;
-  font-weight:900;font-size:14px;letter-spacing:.12em;box-shadow:0 12px 32px rgba(0,0,0,.38);
-  cursor:pointer;min-width:min(100%,260px)}}
-#play:active{{transform:scale(.98)}}
-.small{{margin-top:14px;color:#aab7cd;font-size:10px;letter-spacing:.04em}}
-#console{{display:none;width:100%;min-height:560px;padding:10px;background:linear-gradient(145deg,#111a2d,#090d18);
-  border:1px solid #26334c;border-radius:16px}}
-.top{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 auto 10px;max-width:1000px}}
-.name{{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
-.hint{{color:#9eabc2;font-size:11px}}
-#game{{width:100%;height:min(68vh,620px);min-height:360px;margin:auto;overflow:hidden}}
-#game canvas{{max-width:100%!important}}
-.foot{{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}}
-@media(max-width:600px){{
- #intro{{min-height:680px;padding:24px 16px 30px;border-radius:12px}}
- .cover-frame{{max-width:78vw;margin-bottom:21px;padding:6px}}
- .cover-image{{max-width:70vw;max-height:36vh}}
- h1{{font-size:clamp(25px,8vw,36px)}}
- .desc{{margin-bottom:20px}}
- #console{{padding:7px;border-radius:10px}}
- #game{{min-height:300px;height:58vh}}
- .hint{{display:none}}
- #play{{width:min(100%,340px)}}
-}}
+}
+.cover-frame{
+  display:flex;align-items:center;justify-content:center;max-width:80%;max-height:400px;
+  min-height:150px;margin:0 auto 24px;padding:8px;border:1px solid rgba(255,255,255,.2);
+  border-radius:12px;background:rgba(255,255,255,.06);
+  box-shadow:0 18px 48px rgba(0,0,0,.42)
+}
+.cover-image{display:block;width:auto;height:auto;max-width:min(72vw,320px);max-height:360px;object-fit:contain;border-radius:5px}
+.cover-placeholder{width:220px;height:285px;flex-direction:column;gap:14px;color:#aab7cd}
+.placeholder-icon{font-size:48px}
+.placeholder-label{font-size:10px;letter-spacing:.18em}
+.intro-content{width:100%;max-width:760px;text-align:center}
+.eyebrow{display:inline-block;padding:7px 13px;border:1px solid rgba(255,255,255,.27);border-radius:30px;
+  background:rgba(8,12,22,.42);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e8f3}
+h1{font-size:clamp(27px,5.5vw,48px);line-height:1.04;margin:15px 0 9px;font-weight:900;letter-spacing:-.04em}
+.desc{font-size:clamp(13px,2vw,16px);color:#cbd5e5;margin:0 auto 22px;max-width:620px;line-height:1.5}
+#play{border:0;border-radius:999px;padding:16px 34px;background:#7667ff;color:#fff;font-weight:900;
+  font-size:14px;letter-spacing:.12em;box-shadow:0 12px 32px rgba(0,0,0,.38);cursor:pointer;min-width:260px}
+#play:active{transform:scale(.98)}
+.small{margin-top:14px;color:#aab7cd;font-size:10px;letter-spacing:.04em}
+#console{display:none;width:100%;min-height:560px;padding:10px;background:linear-gradient(145deg,#111a2d,#090d18);
+  border:1px solid #26334c;border-radius:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 auto 10px;max-width:1000px}
+.name{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint{color:#9eabc2;font-size:11px}
+#game{width:100%;height:min(68vh,620px);min-height:360px;margin:auto;overflow:hidden}
+#game canvas{max-width:100%!important}
+.foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
+@media(max-width:600px){
+ #intro{min-height:650px;padding:24px 14px;border-radius:12px}
+ .cover-frame{max-width:82%;max-height:36vh;min-height:130px;margin-bottom:20px;padding:6px}
+ .cover-image{max-width:72vw;max-height:33vh}
+ h1{font-size:clamp(25px,8vw,36px)}
+ .desc{margin-bottom:20px}
+ #console{padding:7px;border-radius:10px}
+ #game{min-height:300px;height:58vh}
+ .hint{display:none}
+ #play{width:min(100%,340px);min-width:0}
+}
 </style>
 </head>
 <body>
 <section id="intro">
-  {cover_markup}
+  __COVER_MARKUP__
   <div class="intro-content">
     <span class="eyebrow">CHAVEIROJOGOS • JOGO DESBLOQUEADO</span>
-    <h1>{safe_title}</h1>
-    <p class="desc">{safe_description or "Prepare-se para jogar. Sua aventura começa aqui."}</p>
+    <h1>__TITLE_HTML__</h1>
+    <p class="desc">__DESCRIPTION_HTML__</p>
     <button id="play" type="button">▶ &nbsp; JOGAR AGORA</button>
     <div class="small">Toque para iniciar • Áudio ativado após interação</div>
   </div>
 </section>
 <section id="console">
   <div class="top">
-    <div class="name">🎮 {safe_title}</div>
+    <div class="name">🎮 __TITLE_HTML__</div>
     <div class="hint">Use o menu do emulador para tela cheia e configurações</div>
   </div>
   <div id="game"></div>
   <div class="foot">Controles virtuais disponíveis no celular</div>
 </section>
 <script>
-(function() {{
-  const encoded = {rom_js};
-  const dataPath = {data_js};
-  document.getElementById("play").addEventListener("click", function() {{
+(function() {
+  const encoded = __ROM_JSON__;
+  const dataPath = __DATA_JSON__;
+  document.getElementById("play").addEventListener("click", function() {
     document.getElementById("intro").style.display = "none";
     document.getElementById("console").style.display = "block";
     const binary = atob(encoded);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const romBlob = new Blob([bytes], {{type: "application/octet-stream"}});
+    const romBlob = new Blob([bytes], {type: "application/octet-stream"});
     window.EJS_player = "#game";
     window.EJS_core = "snes";
     window.EJS_gameUrl = URL.createObjectURL(romBlob);
@@ -216,11 +214,20 @@ h1{{font-size:clamp(27px,5.5vw,48px);line-height:1.04;margin:15px 0 9px;font-wei
     const loader = document.createElement("script");
     loader.src = dataPath + "loader.js";
     document.body.appendChild(loader);
-  }});
-}})();
+  });
+})();
 </script>
 </body>
 </html>"""
+
+    return (
+        template
+        .replace("__COVER_MARKUP__", cover_markup)
+        .replace("__TITLE_HTML__", safe_title)
+        .replace("__DESCRIPTION_HTML__", safe_description)
+        .replace("__ROM_JSON__", rom_js)
+        .replace("__DATA_JSON__", data_js)
+    )
 
 def show_customer_landing():
     st.markdown(
