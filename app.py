@@ -207,11 +207,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_text{
   font-size:13px!important;line-height:1.2!important
 }
-.exit-fullscreen{
-  flex:0 0 auto;border:1px solid rgba(255,255,255,.24);border-radius:999px;
-  padding:8px 11px;background:rgba(255,255,255,.08);color:#fff;
-  font-size:10px;font-weight:700;letter-spacing:.04em;cursor:pointer
-}
 #chaveiro-player-root.is-playing{
   position:fixed;inset:0;z-index:2147483000;width:100vw;height:100vh;height:100dvh;
   min-height:0;overflow:hidden;background:#05070c
