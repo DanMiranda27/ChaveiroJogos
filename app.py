@@ -213,8 +213,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
  #chaveiro-player-root #play{width:min(100%,340px);min-width:0}
 }
 </style>
-</head>
-<body>
 <section id="intro">
   __COVER_MARKUP__
   <div class="intro-content">
