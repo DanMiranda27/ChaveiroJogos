@@ -12,6 +12,10 @@ try:
 
     # Initialize Arrow on the main interpreter thread and force the system pool.
     pa.set_memory_pool(pa.system_memory_pool())
+    print(
+        f"[ChaveiroJogos bootstrap] PyArrow {pa.__version__} initialized with system memory pool.",
+        flush=True,
+    )
 except ImportError:
     # PyArrow is installed as a Streamlit dependency in the Cloud environment.
     pass
