@@ -12,7 +12,7 @@ import uuid
 import streamlit as st
 import streamlit.components.v1 as components
 
-from drive_storage import build_drive_service, diagnose_rom_folder, download_rom, list_rom_files, load_catalog, save_catalog
+from drive_storage import build_drive_service, diagnose_rom_folder, download_cover_image, download_rom, list_image_files, list_rom_files, load_catalog, save_catalog
 
 APP_URL_DEFAULT = "https://chaveirojogos.streamlit.app"
 DEFAULT_ROM_FOLDER_ID = "168WNO7VUjxABSk_dsI9BobaYWDGicYBy"
@@ -93,11 +93,17 @@ def drive_service_and_ids():
     return service, folder_id, catalog_id
 
 
-def make_player_html(title: str, rom_data: bytes) -> str:
+def make_player_html(title: str, description: str, rom_data: bytes, cover_data_uri: str = "") -> str:
     encoded_rom = base64.b64encode(rom_data).decode("ascii")
     safe_title = html.escape(title)
+    safe_description = html.escape(description or "")
     rom_js = json.dumps(encoded_rom)
     data_js = json.dumps(EMULATOR_DATA)
+    cover_background = (
+        f"linear-gradient(180deg,rgba(5,8,16,.35),rgba(5,8,16,.88)),url('{cover_data_uri}')"
+        if cover_data_uri
+        else "radial-gradient(circle at 50% 25%,#513a64 0%,#17233a 42%,#080c16 100%)"
+    )
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -105,48 +111,80 @@ def make_player_html(title: str, rom_data: bytes) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 *{{box-sizing:border-box}}
-html,body{{margin:0;padding:0;background:#090d18;color:#fff;font-family:Arial,sans-serif}}
-.shell{{width:100%;min-height:560px;padding:10px;background:linear-gradient(145deg,#111a2d,#090d18);border:1px solid #26334c;border-radius:16px}}
+html,body{{margin:0;padding:0;background:#080c16;color:#fff;font-family:Arial,sans-serif}}
+#intro{{min-height:660px;height: min(78vh,760px);display:flex;align-items:flex-end;justify-content:center;
+  padding:clamp(20px,5vw,54px);background-image:{cover_background};background-size:cover;background-position:center;
+  border:1px solid #293751;border-radius:18px;overflow:hidden;position:relative}}
+.intro-content{{width:100%;max-width:900px;text-align:center;position:relative;z-index:1;text-shadow:0 2px 16px rgba(0,0,0,.8)}}
+.eyebrow{{display:inline-block;padding:7px 13px;border:1px solid rgba(255,255,255,.34);border-radius:30px;
+  background:rgba(8,12,22,.48);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#e3e8f3}}
+h1{{font-size:clamp(28px,6vw,58px);line-height:1.03;margin:18px 0 10px;font-weight:900;letter-spacing:-.04em}}
+.desc{{font-size:clamp(13px,2vw,17px);color:#e0e6f1;margin:0 auto 25px;max-width:650px;line-height:1.5}}
+#play{{border:0;border-radius:999px;padding:16px 34px;background:#7667ff;color:#fff;font-weight:900;
+  font-size:15px;letter-spacing:.12em;box-shadow:0 12px 36px rgba(0,0,0,.4);cursor:pointer}}
+#play:active{{transform:scale(.98)}}
+.small{{margin-top:17px;color:#d0d7e5;font-size:11px;letter-spacing:.04em}}
+#console{{display:none;width:100%;min-height:560px;padding:10px;background:linear-gradient(145deg,#111a2d,#090d18);
+  border:1px solid #26334c;border-radius:16px}}
 .top{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 auto 10px;max-width:1000px}}
 .name{{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .hint{{color:#9eabc2;font-size:11px}}
 #game{{width:100%;height:min(68vh,620px);min-height:360px;margin:auto;overflow:hidden}}
 #game canvas{{max-width:100%!important}}
 .foot{{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}}
-@media(max-width:600px){{.shell{{padding:7px;border-radius:10px}}#game{{min-height:300px;height:58vh}}.hint{{display:none}}}}
+@media(max-width:600px){{
+ #intro{{min-height:570px;height:76vh;border-radius:12px;padding:22px 16px}}
+ #console{{padding:7px;border-radius:10px}}
+ #game{{min-height:300px;height:58vh}}
+ .hint{{display:none}}
+ #play{{width:min(100%,340px)}}
+}}
 </style>
 </head>
 <body>
-<div class="shell">
+<section id="intro">
+  <div class="intro-content">
+    <span class="eyebrow">CHAVEIROJOGOS • JOGO DESBLOQUEADO</span>
+    <h1>{safe_title}</h1>
+    <p class="desc">{safe_description or "Prepare-se para jogar. Sua aventura começa aqui."}</p>
+    <button id="play" type="button">▶ &nbsp; JOGAR AGORA</button>
+    <div class="small">Toque para iniciar • Áudio ativado após interação</div>
+  </div>
+</section>
+<section id="console">
   <div class="top">
     <div class="name">🎮 {safe_title}</div>
-    <div class="hint">Toque na tela para ativar o áudio, se necessário</div>
+    <div class="hint">Use o menu do emulador para tela cheia e configurações</div>
   </div>
   <div id="game"></div>
-  <div class="foot">Controles virtuais disponíveis no celular • Use o menu do emulador para tela cheia</div>
-</div>
+  <div class="foot">Controles virtuais disponíveis no celular</div>
+</section>
 <script>
 (function() {{
   const encoded = {rom_js};
-  const binary = atob(encoded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  const romBlob = new Blob([bytes], {{type: "application/octet-stream"}});
-  window.EJS_player = "#game";
-  window.EJS_core = "snes";
-  window.EJS_gameUrl = URL.createObjectURL(romBlob);
-  window.EJS_pathtodata = {data_js};
-  window.EJS_language = "pt-BR";
-  window.EJS_startOnLoaded = true;
-  window.EJS_color = "#6d5dfc";
-  const loader = document.createElement("script");
-  loader.src = {data_js} + "loader.js";
-  document.body.appendChild(loader);
+  const dataPath = {data_js};
+  document.getElementById("play").addEventListener("click", function() {{
+    document.getElementById("intro").style.display = "none";
+    document.getElementById("console").style.display = "block";
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const romBlob = new Blob([bytes], {{type: "application/octet-stream"}});
+    window.EJS_player = "#game";
+    window.EJS_core = "snes";
+    window.EJS_gameUrl = URL.createObjectURL(romBlob);
+    window.EJS_pathtodata = dataPath;
+    window.EJS_language = "pt-BR";
+    window.EJS_startOnLoaded = true;
+    window.EJS_color = "#6d5dfc";
+    const loader = document.createElement("script");
+    loader.src = dataPath + "loader.js";
+    document.body.appendChild(loader);
+  }});
 }})();
 </script>
 </body>
 </html>"""
-
 
 def show_customer_landing():
     st.markdown(
@@ -239,6 +277,18 @@ def render_admin(service, folder_id: str, catalog_id: str):
                 )
                 title = st.text_input("Nome que aparecerá para o jogador")
                 description = st.text_input("Descrição opcional")
+                try:
+                    cover_files = list_image_files(service, folder_id)
+                except Exception:
+                    cover_files = []
+                cover_choices = {"": "Sem imagem de fundo (usar fundo padrão)"}
+                cover_choices.update({item["id"]: item["name"] for item in cover_files})
+                selected_cover_id = st.selectbox(
+                    "Imagem de apresentação (opcional)",
+                    options=list(cover_choices),
+                    format_func=lambda value: cover_choices[value],
+                    help="Envie uma imagem JPG, PNG ou WEBP para a mesma pasta ROMs no Google Drive.",
+                )
                 submitted = st.form_submit_button("Cadastrar jogo", type="primary", use_container_width=True)
             if submitted:
                 if not title.strip():
@@ -256,6 +306,8 @@ def render_admin(service, folder_id: str, catalog_id: str):
                             "description": description.strip(),
                             "drive_file_id": selected_id,
                             "drive_filename": metadata["name"],
+                            "cover_file_id": selected_cover_id or None,
+                            "cover_filename": cover_choices.get(selected_cover_id, "") if selected_cover_id else "",
                             "created_at": timestamp(),
                             "active": True,
                         })
@@ -267,15 +319,47 @@ def render_admin(service, folder_id: str, catalog_id: str):
 
         st.divider()
         st.subheader("Jogos cadastrados")
+        try:
+            cover_files = list_image_files(service, folder_id)
+        except Exception as exc:
+            cover_files = []
+            st.warning(f"Não foi possível listar as imagens de apresentação: {exc}")
+        cover_choices = {"": "Sem imagem de fundo (usar fundo padrão)"}
+        cover_choices.update({item["id"]: item["name"] for item in cover_files})
         if not catalog["games"]:
             st.caption("Nenhum jogo cadastrado.")
         for game in catalog["games"]:
             with st.container(border=True):
+                st.markdown(f"**{game.get('title', 'Jogo sem título')}**")
+                st.caption(f"ID: {game.get('id')} · ROM: {game.get('drive_filename', 'ROM no Drive')}")
+                st.caption("Ativo" if game.get("active", True) else "Desativado")
+                if cover_files:
+                    current_cover = game.get("cover_file_id") or ""
+                    cover_options = list(cover_choices)
+                    selected_index = cover_options.index(current_cover) if current_cover in cover_options else 0
+                    with st.form(f"cover_form_{game['id']}"):
+                        chosen_cover = st.selectbox(
+                            "Imagem de fundo desta apresentação",
+                            options=cover_options,
+                            index=selected_index,
+                            format_func=lambda value: cover_choices[value],
+                            key=f"cover_select_{game['id']}",
+                        )
+                        save_cover = st.form_submit_button("Salvar imagem de fundo")
+                    if save_cover:
+                        game["cover_file_id"] = chosen_cover or None
+                        game["cover_filename"] = cover_choices.get(chosen_cover, "") if chosen_cover else ""
+                        try:
+                            save_catalog(service, catalog_id, catalog)
+                            st.success("Imagem de apresentação atualizada. Todas as tags deste jogo usarão esse fundo.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Não foi possível atualizar a imagem: {exc}")
+                else:
+                    st.caption("Para adicionar um fundo, envie uma imagem JPG, PNG ou WEBP para a pasta ROMs no Google Drive.")
                 left, right = st.columns([4, 1])
                 with left:
-                    st.markdown(f"**{game.get('title', 'Jogo sem título')}**")
-                    st.caption(f"ID: {game.get('id')} · Arquivo: {game.get('drive_filename', 'ROM no Drive')}")
-                    st.caption("Ativo" if game.get("active", True) else "Desativado")
+                    st.caption(f"Imagem atual: {game.get('cover_filename') or 'Fundo padrão'}")
                 with right:
                     if game.get("active", True):
                         if st.button("Desativar", key=f"disable_game_{game['id']}"):
@@ -423,16 +507,23 @@ def render_customer_game(token: str):
         return
 
     try:
-        with st.spinner("Preparando seu jogo..."):
+        with st.spinner("Preparando sua apresentação..."):
             rom_bytes, _filename = download_rom(service, game["drive_file_id"], folder_id)
-        st.markdown(
-            "<style>.block-container{max-width:1100px;padding-top:1rem}</style>",
-            unsafe_allow_html=True,
+            cover_data_uri = ""
+            cover_id = game.get("cover_file_id")
+            if cover_id:
+                try:
+                    cover_bytes, cover_mime = download_cover_image(service, cover_id, folder_id)
+                    cover_base64 = base64.b64encode(cover_bytes).decode("ascii")
+                    cover_data_uri = f"data:{cover_mime};base64,{cover_base64}"
+                except Exception:
+                    # The game remains playable if its optional artwork is missing.
+                    cover_data_uri = ""
+        components.html(
+            make_player_html(game["title"], game.get("description", ""), rom_bytes, cover_data_uri),
+            height=760,
+            scrolling=False,
         )
-        st.title(f"🎮 {game['title']}")
-        if game.get("description"):
-            st.caption(game["description"])
-        components.html(make_player_html(game["title"], rom_bytes), height=710, scrolling=False)
     except Exception:
         st.title("ChaveiroJogos")
         st.error("Não foi possível carregar este jogo. Verifique se a ROM continua na pasta privada do Drive.")
