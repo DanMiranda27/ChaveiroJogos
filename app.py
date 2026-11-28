@@ -170,6 +170,55 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 #game{width:100%;height:min(68vh,620px);min-height:360px;margin:auto;overflow:hidden}
 #game canvas{max-width:100%!important}
 .foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
+
+/* Fullscreen: reserve the whole screen for the emulator canvas. */
+#chaveiro-player-root.is-playing #console{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  width:100%;height:100%;min-height:0;padding:0;margin:0;
+  overflow:hidden;background:#05070c;border:0;border-radius:0
+}
+#chaveiro-player-root.is-playing .top{
+  position:absolute;z-index:10002;top:8px;left:8px;right:8px;
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;
+  width:auto;max-width:none;height:44px;margin:0;pointer-events:none
+}
+#chaveiro-player-root.is-playing .top .name,
+#chaveiro-player-root.is-playing .top .hint{display:none}
+#chaveiro-player-root.is-playing .exit-fullscreen{
+  pointer-events:auto;min-width:132px;min-height:42px;padding:10px 14px;
+  border:1px solid rgba(255,255,255,.42);border-radius:999px;
+  background:rgba(13,22,39,.9);color:#fff;font-size:11px;font-weight:800;
+  box-shadow:0 3px 14px rgba(0,0,0,.5);touch-action:manipulation
+}
+#chaveiro-player-root.is-playing #game{
+  position:absolute;inset:0;flex:none;width:100%!important;height:100%!important;
+  min-height:0!important;max-height:none!important;margin:0;overflow:hidden
+}
+#chaveiro-player-root.is-playing #game .ejs_parent,
+#chaveiro-player-root.is-playing #game .ejs_game,
+#chaveiro-player-root.is-playing #game .ejs_canvas_parent{
+  width:100%!important;height:100%!important;min-height:0!important
+}
+#chaveiro-player-root.is-playing #game canvas,
+#chaveiro-player-root.is-playing #game canvas.ejs_canvas{
+  display:block;width:100%!important;height:100%!important;
+  max-width:none!important;max-height:none!important;
+  object-fit:contain!important;object-position:center!important
+}
+#chaveiro-player-root.is-playing .foot{display:none!important}
+/* Larger, easier-to-hit native EmulatorJS toolbar buttons. */
+#chaveiro-player-root.is-playing .ejs_menu_bar{z-index:10001}
+#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{
+  min-width:50px!important;min-height:50px!important;padding:10px!important;
+  margin:0 2px!important;touch-action:manipulation
+}
+#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg,
+#chaveiro-player-root.is-playing .ejs_menu_bar svg{
+  width:28px!important;height:28px!important
+}
+#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_text{
+  font-size:13px!important;line-height:1.2!important
+}
 .exit-fullscreen{
   flex:0 0 auto;border:1px solid rgba(255,255,255,.24);border-radius:999px;
   padding:8px 11px;background:rgba(255,255,255,.08);color:#fff;
@@ -180,47 +229,13 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   min-height:0;overflow:hidden;background:#05070c
 }
 #chaveiro-player-root.is-playing #console{
-  display:block;position:absolute;inset:0;width:100%;height:100%;min-height:0;
-  padding:0;background:#05070c;border:0;border-radius:0;overflow:hidden
+  display:flex;flex-direction:column;width:100%;height:100%;min-height:0;
+  padding:8px;background:#05070c;border:0;border-radius:0;overflow:hidden
 }
-#chaveiro-player-root.is-playing .top{
-  position:absolute;z-index:10002;top:7px;left:7px;right:7px;
-  display:flex;align-items:center;justify-content:flex-end;gap:8px;
-  width:auto;max-width:none;height:46px;margin:0;padding:0;pointer-events:none
-}
-#chaveiro-player-root.is-playing .top .name,
-#chaveiro-player-root.is-playing .top .hint{display:none}
-#chaveiro-player-root.is-playing .exit-fullscreen{
-  pointer-events:auto;min-height:42px;padding:10px 14px;
-  border:1px solid rgba(255,255,255,.4);border-radius:999px;
-  background:rgba(13,22,39,.88);color:#fff;font-size:11px;
-  box-shadow:0 3px 14px rgba(0,0,0,.45);touch-action:manipulation
-}
+#chaveiro-player-root.is-playing .top{flex:0 0 34px;width:100%;margin:0 auto 5px}
 #chaveiro-player-root.is-playing #game{
-  position:absolute;inset:0;width:100%!important;height:100%!important;
-  min-height:0!important;max-height:none!important;margin:0;overflow:hidden
-}
-#chaveiro-player-root.is-playing #game .ejs_parent,
-#chaveiro-player-root.is-playing #game .ejs_game,
-#chaveiro-player-root.is-playing #game .ejs_canvas_parent{
-  width:100%!important;height:100%!important;min-height:0!important
-}
-#chaveiro-player-root.is-playing #game canvas,
-#chaveiro-player-root.is-playing #game canvas.ejs_canvas{
-  display:block;width:100%!important;height:100%!important;max-width:none!important;
-  max-height:none!important;object-fit:contain!important;object-position:center!important
-}
-#chaveiro-player-root.is-playing .foot{display:none!important}
-#chaveiro-player-root.is-playing .ejs_menu_bar{z-index:10001}
-#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{
-  min-width:48px!important;min-height:48px!important;padding:10px!important;
-  touch-action:manipulation
-}
-#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg{
-  width:28px!important;height:28px!important
-}
-#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_text{
-  font-size:13px!important;line-height:1.2!important
+  flex:1 1 auto;width:100%;height:calc(100vh - 48px);height:calc(100dvh - 48px);
+  min-height:0;max-height:none;margin:0
 }
 #rotate-hint{
   display:none;position:fixed;inset:0;z-index:2147483001;align-items:center;justify-content:center;
@@ -240,10 +255,13 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
  #game{min-height:300px;height:58vh}
  .hint{display:none}
  #chaveiro-player-root.is-playing{padding:0}
- #chaveiro-player-root.is-playing #console{padding:0}
- #chaveiro-player-root.is-playing .exit-fullscreen{min-height:40px;padding:9px 12px;font-size:10px}
+ #chaveiro-player-root.is-playing #console{padding:5px}
+ #chaveiro-player-root.is-playing .name{font-size:12px}
+ #chaveiro-player-root.is-playing #game{height:calc(100vh - 42px);height:calc(100dvh - 42px)}
+ .exit-fullscreen{padding:7px 9px;font-size:9px}
+ #chaveiro-player-root.is-playing .exit-fullscreen{min-width:124px;min-height:42px;padding:9px 12px;font-size:10px}
  #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{min-width:50px!important;min-height:50px!important}
- #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg{width:30px!important;height:30px!important}
+ #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg{width:29px!important;height:29px!important}
  #chaveiro-player-root #play{width:min(100%,340px);min-width:0}
 }
 </style>
@@ -317,7 +335,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   playButton.addEventListener("click", function() {
     gameStarted = true;
     intro.style.display = "none";
-    consolePanel.style.display = "block";
+    consolePanel.style.display = "flex";
     consolePanel.classList.add("active");
 
     // Start the fullscreen request immediately from the user gesture.
@@ -335,18 +353,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
     window.EJS_language = "pt-BR";
     window.EJS_startOnLoaded = true;
     window.EJS_color = "#6d5dfc";
-    window.EJS_Buttons = {
-      enterFullscreen: {
-        visible: true,
-        displayName: "ENTRAR EM TELA CHEIA",
-        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      },
-      exitFullscreen: {
-        visible: true,
-        displayName: "SAIR DA TELA CHEIA",
-        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      }
-    };
 
     const loader = document.createElement("script");
     loader.src = dataPath + "loader.js";
@@ -355,11 +361,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
     displayRequest.catch(function() {});
   });
 
-  function isNativeFullscreen() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement);
-  }
-
-  async function leaveGameFullscreen() {
+  exitButton.addEventListener("click", async function() {
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
         await document.exitFullscreen();
@@ -370,36 +372,19 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
       // The game remains usable in its embedded layout.
     }
     root.classList.remove("is-playing", "show-rotate-hint");
-    exitButton.textContent = "TELA CHEIA";
     try {
       if (screen.orientation && typeof screen.orientation.unlock === "function") {
         screen.orientation.unlock();
       }
     } catch (error) {}
-  }
-
-  exitButton.addEventListener("click", async function() {
-    if (isNativeFullscreen()) {
-      await leaveGameFullscreen();
-    } else {
-      exitButton.textContent = "SAIR DA TELA CHEIA";
-      await enterGameView();
-    }
   });
 
-  function handleFullscreenChange() {
-    if (isNativeFullscreen()) {
-      root.classList.add("is-playing");
-      exitButton.textContent = "SAIR DA TELA CHEIA";
-    } else if (gameStarted) {
+  document.addEventListener("fullscreenchange", function() {
+    if (gameStarted && !document.fullscreenElement) {
       root.classList.remove("is-playing");
-      exitButton.textContent = "TELA CHEIA";
+      updateRotateHint();
     }
-    updateRotateHint();
-  }
-
-  document.addEventListener("fullscreenchange", handleFullscreenChange);
-  document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+  });
   window.addEventListener("orientationchange", updateRotateHint);
   if (screen.orientation && screen.orientation.addEventListener) {
     screen.orientation.addEventListener("change", updateRotateHint);
