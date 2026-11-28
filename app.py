@@ -341,6 +341,8 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   }
   window.addEventListener("resize", updateRotateHint);
 })();
+</script>
+</div>"""
 
     return (
         template
