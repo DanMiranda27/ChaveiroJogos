@@ -78,23 +78,74 @@ def save_catalog(service, catalog_file_id: str, catalog: dict[str, Any]) -> None
     ).execute()
 
 
-def list_rom_files(service, folder_id: str) -> list[dict[str, Any]]:
+def list_folder_children(service, folder_id: str) -> list[dict[str, Any]]:
+    """List every direct child of the configured ROM folder, following page tokens."""
     query = f"'{folder_id}' in parents and trashed = false"
-    response = service.files().list(
-        q=query,
-        pageSize=1000,
-        orderBy="name",
-        fields="files(id,name,mimeType,size,modifiedTime,parents,capabilities(canDownload))",
-        supportsAllDrives=True,
-        includeItemsFromAllDrives=True,
-    ).execute()
+    files: list[dict[str, Any]] = []
+    page_token = None
+    while True:
+        kwargs = {
+            "q": query,
+            "pageSize": 1000,
+            "orderBy": "name",
+            "fields": "nextPageToken,files(id,name,mimeType,size,modifiedTime,parents,capabilities(canDownload))",
+            "supportsAllDrives": True,
+            "includeItemsFromAllDrives": True,
+            "corpora": "user",
+            "spaces": "drive",
+        }
+        if page_token:
+            kwargs["pageToken"] = page_token
+        response = service.files().list(**kwargs).execute()
+        files.extend(response.get("files", []))
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            break
+    return files
+
+
+def list_rom_files(service, folder_id: str) -> list[dict[str, Any]]:
     files = []
-    for item in response.get("files", []):
+    for item in list_folder_children(service, folder_id):
         name = str(item.get("name", ""))
         extension = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
         if extension in ALLOWED_EXTENSIONS:
             files.append(item)
     return files
+
+
+def diagnose_rom_folder(service, folder_id: str) -> dict[str, Any]:
+    """Return non-sensitive folder metadata and direct children for admin troubleshooting."""
+    folder = service.files().get(
+        fileId=folder_id,
+        fields="id,name,mimeType,parents,capabilities(canListChildren)",
+        supportsAllDrives=True,
+    ).execute()
+    if folder.get("mimeType") != "application/vnd.google-apps.folder":
+        raise ValueError("O ID configurado não aponta para uma pasta do Google Drive.")
+    children = list_folder_children(service, folder_id)
+    recognized = []
+    unrecognized = []
+    for item in children:
+        name = str(item.get("name", ""))
+        ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else "(sem extensão)"
+        row = {
+            "name": name,
+            "extension": ext,
+            "mime_type": item.get("mimeType", ""),
+            "size": item.get("size", "—"),
+        }
+        if ext in ALLOWED_EXTENSIONS:
+            recognized.append(row)
+        else:
+            unrecognized.append(row)
+    return {
+        "folder_name": folder.get("name", ""),
+        "can_list_children": folder.get("capabilities", {}).get("canListChildren"),
+        "total_children": len(children),
+        "recognized": recognized,
+        "unrecognized": unrecognized,
+    }
 
 
 def inspect_rom_file(service, file_id: str, folder_id: str) -> dict[str, Any]:
