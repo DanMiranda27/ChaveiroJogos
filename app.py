@@ -15,7 +15,6 @@ import secrets
 import uuid
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from drive_storage import build_drive_service, diagnose_rom_folder, download_cover_image, download_rom, list_image_files, list_rom_files, load_catalog, save_catalog
 
@@ -121,14 +120,10 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
             '</div>'
         )
 
-    template = """<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    template = """<div id="chaveiro-player-root">
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;background:#080c16;color:#fff;font-family:Arial,sans-serif}
+#chaveiro-player-root{position:relative;width:100%;min-height:760px;background:#080c16;color:#fff;font-family:Arial,sans-serif}
+#chaveiro-player-root *{box-sizing:border-box}
 #intro{
   min-height:700px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding:30px 20px;background:radial-gradient(ellipse at 50% 8%,#263a60 0%,#17243d 42%,#080c16 88%);
@@ -153,7 +148,7 @@ html,body{margin:0;padding:0;background:#080c16;color:#fff;font-family:Arial,san
   display:inline-block;padding:7px 13px;border:1px solid rgba(255,255,255,.27);border-radius:30px;
   background:rgba(8,12,22,.42);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#e3e8f3
 }
-h1{
+#chaveiro-player-root h1{
   font-size:clamp(27px,5.5vw,48px);line-height:1.04;margin:14px 0 9px;
   font-weight:900;letter-spacing:-.04em
 }
@@ -175,15 +170,47 @@ h1{
 #game{width:100%;height:min(68vh,620px);min-height:360px;margin:auto;overflow:hidden}
 #game canvas{max-width:100%!important}
 .foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
+.exit-fullscreen{
+  flex:0 0 auto;border:1px solid rgba(255,255,255,.24);border-radius:999px;
+  padding:8px 11px;background:rgba(255,255,255,.08);color:#fff;
+  font-size:10px;font-weight:700;letter-spacing:.04em;cursor:pointer
+}
+#chaveiro-player-root.is-playing{
+  position:fixed;inset:0;z-index:2147483000;width:100vw;height:100vh;height:100dvh;
+  min-height:0;overflow:hidden;background:#05070c
+}
+#chaveiro-player-root.is-playing #console{
+  display:flex;flex-direction:column;width:100%;height:100%;min-height:0;
+  padding:8px;background:#05070c;border:0;border-radius:0;overflow:hidden
+}
+#chaveiro-player-root.is-playing .top{flex:0 0 34px;width:100%;margin:0 auto 5px}
+#chaveiro-player-root.is-playing #game{
+  flex:1 1 auto;width:100%;height:calc(100vh - 48px);height:calc(100dvh - 48px);
+  min-height:0;max-height:none;margin:0
+}
+#rotate-hint{
+  display:none;position:fixed;inset:0;z-index:2147483001;align-items:center;justify-content:center;
+  padding:28px;background:rgba(3,7,15,.96);color:#fff;text-align:center
+}
+#chaveiro-player-root.show-rotate-hint #rotate-hint{display:flex}
+.rotate-card{max-width:330px}
+.rotate-symbol{font-size:62px;line-height:1;margin-bottom:22px}
+.rotate-card strong{display:block;font-size:21px;margin-bottom:10px}
+.rotate-card span{color:#c3cede;font-size:14px;line-height:1.5}
 @media(max-width:600px){
  #intro{min-height:680px;padding:24px 14px;border-radius:12px}
  .cover-shell{width:min(66vw,245px);height:min(38vh,325px);min-height:235px;margin-bottom:20px;padding:7px}
- h1{font-size:clamp(25px,8vw,36px)}
+ #chaveiro-player-root h1{font-size:clamp(25px,8vw,36px)}
  .desc{margin-bottom:19px}
  #console{padding:7px;border-radius:10px}
  #game{min-height:300px;height:58vh}
  .hint{display:none}
- #play{width:min(100%,340px);min-width:0}
+ #chaveiro-player-root.is-playing{padding:0}
+ #chaveiro-player-root.is-playing #console{padding:5px}
+ #chaveiro-player-root.is-playing .name{font-size:12px}
+ #chaveiro-player-root.is-playing #game{height:calc(100vh - 42px);height:calc(100dvh - 42px)}
+ .exit-fullscreen{padding:7px 9px;font-size:9px}
+ #chaveiro-player-root #play{width:min(100%,340px);min-width:0}
 }
 </style>
 </head>
@@ -201,22 +228,74 @@ h1{
 <section id="console">
   <div class="top">
     <div class="name">🎮 __TITLE_HTML__</div>
-    <div class="hint">Use o menu do emulador para tela cheia e configurações</div>
+    <div class="hint">Modo de jogo</div>
+    <button id="exit-fullscreen" class="exit-fullscreen" type="button">SAIR DA TELA CHEIA</button>
   </div>
   <div id="game"></div>
   <div class="foot">Controles virtuais disponíveis no celular</div>
 </section>
+<div id="rotate-hint" role="status" aria-live="polite">
+  <div class="rotate-card"><div class="rotate-symbol">↻</div><strong>Gire o celular</strong><span>Para aproveitar melhor o jogo, mantenha o aparelho na horizontal.</span></div>
+</div>
 <script>
 (function() {
   const encoded = __ROM_JSON__;
   const dataPath = __DATA_JSON__;
-  document.getElementById("play").addEventListener("click", function() {
-    document.getElementById("intro").style.display = "none";
-    document.getElementById("console").style.display = "block";
+  const root = document.getElementById("chaveiro-player-root");
+  const intro = document.getElementById("intro");
+  const consolePanel = document.getElementById("console");
+  const playButton = document.getElementById("play");
+  const exitButton = document.getElementById("exit-fullscreen");
+  let gameStarted = false;
+
+  function updateRotateHint() {
+    const isTouchDevice = (navigator.maxTouchPoints || 0) > 0;
+    const isPortrait = window.matchMedia
+      ? window.matchMedia("(orientation: portrait)").matches
+      : window.innerHeight > window.innerWidth;
+    root.classList.toggle("show-rotate-hint", gameStarted && isTouchDevice && isPortrait);
+  }
+
+  async function enterGameView() {
+    root.classList.add("is-playing");
+
+    // This is invoked from the player's tap, preserving browser user activation.
+    try {
+      if (root.requestFullscreen) {
+        await root.requestFullscreen({navigationUI: "hide"});
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch (error) {
+      // Keep the fixed full-window fallback when native fullscreen is unavailable.
+    }
+
+    // Orientation locking is mainly supported on Android/Chromium and requires fullscreen.
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === "function") {
+        await screen.orientation.lock("landscape");
+      }
+    } catch (error) {
+      // Unsupported browsers receive a rotate-phone prompt instead.
+    }
+
+    updateRotateHint();
+  }
+
+  playButton.addEventListener("click", function() {
+    gameStarted = true;
+    intro.style.display = "none";
+    consolePanel.style.display = "flex";
+    consolePanel.classList.add("active");
+
+    // Start the fullscreen request immediately from the user gesture.
+    const displayRequest = enterGameView();
+
     const binary = atob(encoded);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const romBlob = new Blob([bytes], {type: "application/octet-stream"});
+
     window.EJS_player = "#game";
     window.EJS_core = "snes";
     window.EJS_gameUrl = URL.createObjectURL(romBlob);
@@ -224,14 +303,44 @@ h1{
     window.EJS_language = "pt-BR";
     window.EJS_startOnLoaded = true;
     window.EJS_color = "#6d5dfc";
+
     const loader = document.createElement("script");
     loader.src = dataPath + "loader.js";
     document.body.appendChild(loader);
+
+    displayRequest.catch(function() {});
   });
+
+  exitButton.addEventListener("click", async function() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (error) {
+      // The game remains usable in its embedded layout.
+    }
+    root.classList.remove("is-playing", "show-rotate-hint");
+    try {
+      if (screen.orientation && typeof screen.orientation.unlock === "function") {
+        screen.orientation.unlock();
+      }
+    } catch (error) {}
+  });
+
+  document.addEventListener("fullscreenchange", function() {
+    if (gameStarted && !document.fullscreenElement) {
+      root.classList.remove("is-playing");
+      updateRotateHint();
+    }
+  });
+  window.addEventListener("orientationchange", updateRotateHint);
+  if (screen.orientation && screen.orientation.addEventListener) {
+    screen.orientation.addEventListener("change", updateRotateHint);
+  }
+  window.addEventListener("resize", updateRotateHint);
 })();
-</script>
-</body>
-</html>"""
 
     return (
         template
@@ -577,10 +686,10 @@ def render_customer_game(token: str):
                 except Exception:
                     # The game remains playable if its optional artwork is missing.
                     cover_data_uri = ""
-        components.html(
+        st.html(
             make_player_html(game["title"], game.get("description", ""), rom_bytes, cover_data_uri),
-            height=760,
-            scrolling=False,
+            width="stretch",
+            unsafe_allow_javascript=True,
         )
     except Exception:
         st.title("ChaveiroJogos")
