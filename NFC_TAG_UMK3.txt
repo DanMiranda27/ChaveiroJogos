@@ -1,4 +1,7 @@
 Registro NFC do jogo Ultimate Mortal Kombat 3
 Tipo de registro: URL/URI
-URL sugerida (grave somente depois de confirmar esse subdomínio no Streamlit Cloud):
-https://snes-nfc-umk3-library.streamlit.app/?game=umk3
+Endereço do aplicativo: https://chaveirojogos.streamlit.app
+URL para gravar na tag NFC (após o jogo estar cadastrado no app):
+https://chaveirojogos.streamlit.app/?game=umk3
+
+Observação: o endereço só iniciará o jogo quando a ROM estiver cadastrada no aplicativo com o identificador umk3. Para preservar a ROM e evitar disponibilização pública não autorizada, não incluí o arquivo do jogo no repositório.
