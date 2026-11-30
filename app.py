@@ -339,6 +339,18 @@ def render_admin(service, folder_id: str, catalog_id: str):
     catalog = load_admin_catalog(service, catalog_id)
     if catalog is None:
         return
+    # First visit in this admin session imports newly uploaded files automatically.
+    if not st.session_state.get("library_initial_sync_done", False):
+        try:
+            with st.spinner("Sincronizando a biblioteca do Google Drive..."):
+                sync_library(service, folder_id, catalog)
+                save_catalog(service, catalog_id, catalog)
+            st.session_state.library_initial_sync_done = True
+            st.rerun()
+        except Exception as exc:
+            st.warning("A sincronização automática não foi concluída. Você pode tentar novamente na aba Arquivos e sincronização.")
+            st.caption(str(exc))
+            st.session_state.library_initial_sync_done = True
     games = catalog['games']
     tags = catalog['tags']
     games_by_id = {g['id']: g for g in games}
@@ -389,7 +401,7 @@ def render_admin(service, folder_id: str, catalog_id: str):
         else: result.sort(key=lambda x: x.get('created_at', ''), reverse=True)
         page_size = st.selectbox('Itens por página', [25, 50, 100], index=1)
         pages = max(1, (len(result) + page_size - 1) // page_size)
-        page = st.number_input('Página', min_value=1, max_value=pages, value=1, step=1)
+        page = st.selectbox('Página', list(range(1, pages + 1)), format_func=lambda x: f'{x} de {pages}', key='library_page_select')
         start = (int(page) - 1) * page_size
         current = result[start:start + page_size]
         st.caption(f'{len(result)} resultado(s) · página {int(page)} de {pages}')
@@ -450,11 +462,17 @@ def render_admin(service, folder_id: str, catalog_id: str):
             st.info('Sincronize a biblioteca para disponibilizar jogos para associação.')
         search_tag = st.text_input('Buscar etiqueta ou jogo', key='nfc_search').strip().casefold()
         tag_state = st.selectbox('Filtrar etiquetas', ['Todas', 'Ativas', 'Revogadas'], key='nfc_state')
+        filtered_tags = []
         for tag in reversed(tags):
             linked = games_by_id.get(tag.get('game_id'), {})
             if tag_state == 'Ativas' and not tag.get('active'): continue
             if tag_state == 'Revogadas' and tag.get('active'): continue
             if search_tag and search_tag not in (tag.get('label', '') + ' ' + linked.get('title', '')).casefold(): continue
+            filtered_tags.append(tag)
+        tag_pages = max(1, (len(filtered_tags) + 49) // 50)
+        tag_page = st.selectbox('Página de etiquetas', list(range(1, tag_pages + 1)), format_func=lambda x: f'{x} de {tag_pages}', key='nfc_page')
+        for tag in filtered_tags[(tag_page - 1) * 50:tag_page * 50]:
+            linked = games_by_id.get(tag.get('game_id'), {})
             with st.container(border=True):
                 left, right = st.columns([4, 1])
                 left.markdown('**' + (tag.get('label') or 'Etiqueta sem nome') + '**')
