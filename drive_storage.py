@@ -166,10 +166,10 @@ def list_library_files(service, root_folder_id: str) -> dict[str, Any]:
 
     covers_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for cover in covers:
-        key = (str(cover.get("system", "")), _normalized_stem(str(cover.get("name", "")))
+        key = (str(cover.get("system", "")), _normalized_stem(str(cover.get("name", ""))))
         covers_by_key.setdefault(key, []).append(cover)
     for game in games:
-        key = (str(game.get("system", "")), _normalized_stem(str(game.get("name", "")))
+        key = (str(game.get("system", "")), _normalized_stem(str(game.get("name", ""))))
         matches = covers_by_key.get(key, [])
         game["matched_cover"] = matches[0] if len(matches) == 1 else None
         game["cover_match_count"] = len(matches)
