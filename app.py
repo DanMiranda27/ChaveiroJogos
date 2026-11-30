@@ -162,12 +162,13 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 .small{margin-top:14px;color:#aab7cd;font-size:10px;letter-spacing:.04em}
 #console{
   display:none;width:100%;min-height:560px;padding:10px;
+  flex-direction:column;align-items:stretch;
   background:linear-gradient(145deg,#111a2d,#090d18);border:1px solid #26334c;border-radius:16px
 }
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 auto 10px;max-width:1000px}
 .name{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{color:#9eabc2;font-size:11px}
-#game{width:100%;height:min(68vh,620px);min-height:360px;margin:auto;overflow:hidden}
+#game{display:block;flex:0 0 auto;width:100%;min-width:0;height:min(68vh,620px);min-height:360px;margin:0 auto;overflow:hidden}
 #game canvas{max-width:100%!important}
 .foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
 
