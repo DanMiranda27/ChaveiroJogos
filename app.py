@@ -487,7 +487,7 @@ def render_admin(service, folder_id: str, catalog_id: str):
         st.subheader('Arquivos e sincronização')
         st.write('Envie cada jogo e sua capa para as pastas correspondentes. O nome-base deve ser idêntico; a extensão pode ser diferente.')
         st.code('ROMs/\n├── SNES/\n│   ├── Jogos/\n│   └── Capas/\n├── Game Boy/\n│   ├── Jogos/\n│   └── Capas/\n├── Game Boy Color/\n│   ├── Jogos/\n│   └── Capas/\n├── Game Boy Advance/\n│   ├── Jogos/\n│   └── Capas/\n├── PlayStation/\n│   ├── Jogos/\n│   └── Capas/\n└── BIOS/', language='text')
-        st.caption('Formatos reconhecidos: SNES .sfc/.smc e variantes; GB .gb; GBC .gbc; GBA .gba; PS1 .chd. A BIOS do PS1 pode ser necessária para compatibilidade.')
+        st.caption('Formatos: SNES .sfc/.smc e variantes; GB .gb; GBC .gbc; GBA .gba. PS1 .chd está em etapa inicial, limitado a 128 MiB e dependente da configuração de BIOS.')
         if st.button('Sincronizar biblioteca agora', type='primary', use_container_width=True):
             try:
                 with st.spinner('Lendo as pastas e associando capas...'):
