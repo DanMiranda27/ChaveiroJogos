@@ -476,7 +476,7 @@ def render_admin(service, folder_id: str, catalog_id: str):
                     scan, added, linked, duplicates = sync_library(service, folder_id, catalog)
                     save_catalog(service, catalog_id, catalog)
                 st.success(f'Sincronização concluída: {added} jogo(s) novo(s), {linked} capa(s) associada(s).')
-                st.info(f'{len(scan[\'games\'])} arquivo(s) de jogos e {len(scan[\'covers\'])} capa(s) encontrados.')
+                st.info(f"{len(scan['games'])} arquivo(s) de jogos e {len(scan['covers'])} capa(s) encontrados.")
                 if duplicates: st.warning(f'{duplicates} jogo(s) possuem mais de uma capa com o mesmo nome-base. Revise as duplicidades.')
                 for warning in scan['warnings']: st.warning(warning)
                 st.rerun()
