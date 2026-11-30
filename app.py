@@ -204,6 +204,58 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   const playButton = document.getElementById("play");
   let gameStarted = false;
 
+  // Botão de saída próprio: fica dentro do elemento que o navegador colocou
+  // em tela cheia, independentemente da posição da barra do EmulatorJS.
+  const fullscreenExit = document.createElement("button");
+  fullscreenExit.type = "button";
+  fullscreenExit.textContent = "SAIR DA TELA CHEIA";
+  fullscreenExit.setAttribute("aria-label", "Sair da tela cheia");
+  fullscreenExit.style.cssText = [
+    "display:none",
+    "position:fixed",
+    "top:max(12px,env(safe-area-inset-top))",
+    "right:max(12px,env(safe-area-inset-right))",
+    "z-index:2147483647",
+    "padding:12px 16px",
+    "min-height:48px",
+    "border:1px solid rgba(255,255,255,.4)",
+    "border-radius:10px",
+    "background:#171d2b",
+    "color:#fff",
+    "font:700 13px Arial,sans-serif",
+    "letter-spacing:.04em",
+    "touch-action:manipulation",
+    "pointer-events:auto",
+    "box-shadow:0 3px 16px rgba(0,0,0,.55)"
+  ].join(";");
+
+  function syncFullscreenExit() {
+    const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fullscreenElement) {
+      // O controle precisa ser descendente do elemento fullscreen para continuar visível.
+      if (fullscreenElement.appendChild && fullscreenExit.parentElement !== fullscreenElement) {
+        fullscreenElement.appendChild(fullscreenExit);
+      }
+      fullscreenExit.style.display = "block";
+    } else {
+      fullscreenExit.style.display = "none";
+      if (fullscreenExit.parentElement) fullscreenExit.parentElement.removeChild(fullscreenExit);
+    }
+  }
+
+  fullscreenExit.addEventListener("click", function(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (document.exitFullscreen) {
+      document.exitFullscreen().catch(function() {});
+    } else if (document.webkitExitFullscreen) {
+      document.webkitExitFullscreen();
+    }
+  });
+
+  document.addEventListener("fullscreenchange", syncFullscreenExit);
+  document.addEventListener("webkitfullscreenchange", syncFullscreenExit);
+
   playButton.addEventListener("click", function() {
     gameStarted = true;
     intro.style.display = "none";
