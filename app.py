@@ -168,7 +168,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 auto 10px;max-width:1000px}
 .name{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{color:#9eabc2;font-size:11px}
-#game{display:block;flex:0 0 auto;width:100%;min-width:0;height:min(68vh,620px);min-height:360px;margin:0 auto;overflow:hidden}
+#game{display:block;position:relative;flex:0 0 auto;width:100%;min-width:0;height:min(68vh,620px);min-height:360px;margin:0 auto;overflow:visible!important}
 #game canvas{max-width:100%!important}
 .foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
 
