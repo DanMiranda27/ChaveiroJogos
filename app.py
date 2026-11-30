@@ -16,7 +16,7 @@ import uuid
 
 import streamlit as st
 
-from drive_storage import build_drive_service, diagnose_rom_folder, download_cover_image, download_rom, list_image_files, list_rom_files, load_catalog, save_catalog
+from drive_storage import SYSTEMS, build_drive_service, diagnose_rom_folder, download_cover_image, download_rom, list_library_files, load_catalog, save_catalog
 
 APP_URL_DEFAULT = "https://chaveirojogos.streamlit.app"
 DEFAULT_ROM_FOLDER_ID = "168WNO7VUjxABSk_dsI9BobaYWDGicYBy"
@@ -97,13 +97,14 @@ def drive_service_and_ids():
     return service, folder_id, catalog_id
 
 
-def make_player_html(title: str, description: str, rom_data: bytes, cover_data_uri: str = "") -> str:
+def make_player_html(title: str, description: str, rom_data: bytes, cover_data_uri: str = "", core: str = "snes") -> str:
     encoded_rom = base64.b64encode(rom_data).decode("ascii")
     safe_title = html.escape(title)
     safe_description = html.escape(description or "Prepare-se para jogar. Sua aventura começa aqui.")
     safe_cover_uri = html.escape(cover_data_uri, quote=True)
     rom_js = json.dumps(encoded_rom)
     data_js = json.dumps(EMULATOR_DATA)
+    core_js = json.dumps(core)
 
     if safe_cover_uri:
         cover_markup = (
@@ -198,6 +199,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 (function() {
   const encoded = __ROM_JSON__;
   const dataPath = __DATA_JSON__;
+  const core = __CORE_JSON__;
   const root = document.getElementById("chaveiro-player-root");
   const intro = document.getElementById("intro");
   const consolePanel = document.getElementById("console");
@@ -216,7 +218,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
     const romBlob = new Blob([bytes], {type: "application/octet-stream"});
 
     window.EJS_player = "#game";
-    window.EJS_core = "snes";
+    window.EJS_core = core;
     window.EJS_gameUrl = URL.createObjectURL(romBlob);
     window.EJS_pathtodata = dataPath;
     window.EJS_language = "pt-BR";
@@ -240,6 +242,7 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
         .replace("__DESCRIPTION_HTML__", safe_description)
         .replace("__ROM_JSON__", rom_js)
         .replace("__DATA_JSON__", data_js)
+        .replace("__CORE_JSON__", core_js)
     )
 
 def show_customer_landing():
@@ -291,250 +294,207 @@ def load_admin_catalog(service, catalog_id: str):
         return None
 
 
+def sync_library(service, root_id: str, catalog: dict):
+    scan = list_library_files(service, root_id)
+    existing = {g.get('drive_file_id'): g for g in catalog['games']}
+    added = 0
+    covers_linked = 0
+    duplicate_covers = 0
+    for item in scan['games']:
+        game = existing.get(item['id'])
+        if game is None:
+            game_id = uuid.uuid5(uuid.NAMESPACE_URL, 'chaveirojogos:' + item['id']).hex[:16]
+            if any(g.get('id') == game_id for g in catalog['games']):
+                game_id = uuid.uuid4().hex[:16]
+            game = {'id': game_id, 'title': item['name'].rsplit('.', 1)[0], 'description': '',
+                    'drive_file_id': item['id'], 'drive_filename': item['name'],
+                    'created_at': timestamp(), 'active': True, 'system': item['system'],
+                    'drive_folder_id': item['game_folder_id']}
+            catalog['games'].append(game)
+            existing[item['id']] = game
+            added += 1
+        else:
+            game['drive_filename'] = item['name']
+            game['system'] = game.get('system') or item['system']
+            game['drive_folder_id'] = item['game_folder_id']
+        game.setdefault('system', item['system'])
+        game.setdefault('drive_folder_id', item['game_folder_id'])
+        if item.get('cover_match_count', 0) > 1:
+            duplicate_covers += 1
+        cover = item.get('matched_cover')
+        if cover and game.get('cover_file_id') != cover['id']:
+            game['cover_file_id'] = cover['id']
+            game['cover_filename'] = cover['name']
+            game['cover_folder_id'] = cover['cover_folder_id']
+            covers_linked += 1
+    return scan, added, covers_linked, duplicate_covers
+
+
 def render_admin(service, folder_id: str, catalog_id: str):
-    st.title("Gerenciamento ChaveiroJogos")
-    st.caption("Área administrativa. Os visitantes que chegam por NFC não veem esta biblioteca.")
-    if st.button("Sair do painel"):
+    st.title('ChaveiroJogos · Administração')
+    st.caption('Biblioteca, sincronização e etiquetas NFC.')
+    if st.button('Sair do painel'):
         st.session_state.admin_authenticated = False
         st.rerun()
-
     catalog = load_admin_catalog(service, catalog_id)
     if catalog is None:
         return
+    games = catalog['games']
+    tags = catalog['tags']
+    games_by_id = {g['id']: g for g in games}
+    active_tags = [t for t in tags if t.get('active', False)]
+    tagged_ids = {t.get('game_id') for t in active_tags}
+    overview, library, nfc, sync, settings = st.tabs(['Visão geral', 'Biblioteca', 'Etiquetas NFC', 'Arquivos e sincronização', 'Configuração'])
 
-    games_tab, tags_tab, setup_tab = st.tabs(["Jogos", "Etiquetas NFC", "Configuração"])
+    with overview:
+        st.subheader('Resumo da biblioteca')
+        cols = st.columns(4)
+        cols[0].metric('Jogos', len(games))
+        cols[1].metric('Jogos ativos', sum(1 for g in games if g.get('active', True)))
+        cols[2].metric('Etiquetas ativas', len(active_tags))
+        cols[3].metric('Jogos com capa', sum(1 for g in games if g.get('cover_file_id')))
+        counts = {}
+        for g in games:
+            system = g.get('system', 'SNES')
+            counts[system] = counts.get(system, 0) + 1
+        if counts:
+            st.dataframe([{'Console': SYSTEMS.get(k, {}).get('folder', k), 'Jogos': v} for k, v in sorted(counts.items())], hide_index=True, use_container_width=True)
+        st.info('A sincronização preserva os IDs dos jogos e todos os vínculos NFC existentes.')
 
-    with games_tab:
-        st.subheader("Cadastrar jogo a partir da pasta privada")
-        try:
-            drive_files = list_rom_files(service, folder_id)
-        except Exception as exc:
-            drive_files = []
-            st.error("Não foi possível listar a pasta ROMs.")
-            st.caption(str(exc))
-
-        registered_file_ids = {game.get("drive_file_id") for game in catalog["games"]}
-        available_files = [item for item in drive_files if item["id"] not in registered_file_ids]
-
-        if not drive_files:
-            st.info("Nenhuma ROM compatível encontrada. Envie arquivos .sfc ou .smc para a pasta ROMs no Google Drive.")
-        elif not available_files:
-            st.success("Todas as ROMs encontradas já estão cadastradas.")
-        else:
-            display = {
-                item["id"]: f'{item["name"]}  •  {int(item.get("size", 0)) / (1024 * 1024):.2f} MiB'
-                for item in available_files
-            }
-            with st.form("register_drive_rom"):
-                selected_id = st.selectbox(
-                    "Arquivo ROM",
-                    options=list(display),
-                    format_func=lambda value: display[value],
-                )
-                title = st.text_input("Nome que aparecerá para o jogador")
-                description = st.text_input("Descrição opcional")
-                try:
-                    cover_files = list_image_files(service, folder_id)
-                except Exception:
-                    cover_files = []
-                cover_choices = {"": "Sem imagem de fundo (usar fundo padrão)"}
-                cover_choices.update({item["id"]: item["name"] for item in cover_files})
-                selected_cover_id = st.selectbox(
-                    "Imagem de apresentação (opcional)",
-                    options=list(cover_choices),
-                    format_func=lambda value: cover_choices[value],
-                    help="Envie uma imagem JPG, PNG ou WEBP para a mesma pasta ROMs no Google Drive.",
-                )
-                submitted = st.form_submit_button("Cadastrar jogo", type="primary", use_container_width=True)
-            if submitted:
-                if not title.strip():
-                    st.error("Informe o nome do jogo.")
-                else:
-                    try:
-                        from drive_storage import inspect_rom_file
-                        metadata = inspect_rom_file(service, selected_id, folder_id)
-                        identifier = game_identifier(title)
-                        if any(game.get("id") == identifier for game in catalog["games"]):
-                            raise ValueError("Já existe um jogo com esse identificador. Verifique os cadastros existentes.")
-                        catalog["games"].append({
-                            "id": identifier,
-                            "title": title.strip(),
-                            "description": description.strip(),
-                            "drive_file_id": selected_id,
-                            "drive_filename": metadata["name"],
-                            "cover_file_id": selected_cover_id or None,
-                            "cover_filename": cover_choices.get(selected_cover_id, "") if selected_cover_id else "",
-                            "created_at": timestamp(),
-                            "active": True,
-                        })
-                        save_catalog(service, catalog_id, catalog)
-                        st.success(f"Jogo cadastrado. Identificador interno: {identifier}")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Não foi possível cadastrar o jogo: {exc}")
-
-        st.divider()
-        st.subheader("Jogos cadastrados")
-        try:
-            cover_files = list_image_files(service, folder_id)
-        except Exception as exc:
-            cover_files = []
-            st.warning(f"Não foi possível listar as imagens de apresentação: {exc}")
-        cover_choices = {"": "Sem imagem de fundo (usar fundo padrão)"}
-        cover_choices.update({item["id"]: item["name"] for item in cover_files})
-        if not catalog["games"]:
-            st.caption("Nenhum jogo cadastrado.")
-        for game in catalog["games"]:
+    with library:
+        st.subheader('Biblioteca de jogos')
+        query = st.text_input('Pesquisar pelo nome', placeholder='Digite o nome completo ou parte dele').strip().casefold()
+        col1, col2, col3 = st.columns(3)
+        systems = ['Todos'] + [k for k in SYSTEMS if any(g.get('system', 'SNES') == k for g in games)]
+        system_filter = col1.selectbox('Console', systems, format_func=lambda x: 'Todos' if x == 'Todos' else SYSTEMS[x]['folder'])
+        tag_filter = col2.selectbox('NFC', ['Todas', 'Com NFC ativa', 'Sem NFC ativa'])
+        cover_filter = col3.selectbox('Capa', ['Todas', 'Com capa', 'Sem capa'])
+        status_filter = st.selectbox('Status', ['Todos', 'Ativos', 'Desativados'])
+        result = []
+        for g in games:
+            system = g.get('system', 'SNES')
+            if query and query not in g.get('title', '').casefold(): continue
+            if system_filter != 'Todos' and system != system_filter: continue
+            if tag_filter == 'Com NFC ativa' and g['id'] not in tagged_ids: continue
+            if tag_filter == 'Sem NFC ativa' and g['id'] in tagged_ids: continue
+            if cover_filter == 'Com capa' and not g.get('cover_file_id'): continue
+            if cover_filter == 'Sem capa' and g.get('cover_file_id'): continue
+            if status_filter == 'Ativos' and not g.get('active', True): continue
+            if status_filter == 'Desativados' and g.get('active', True): continue
+            result.append(g)
+        sort = st.selectbox('Ordenar', ['Nome (A–Z)', 'Nome (Z–A)', 'Console', 'Mais recentes'])
+        if sort == 'Nome (A–Z)': result.sort(key=lambda x: x.get('title', '').casefold())
+        elif sort == 'Nome (Z–A)': result.sort(key=lambda x: x.get('title', '').casefold(), reverse=True)
+        elif sort == 'Console': result.sort(key=lambda x: (x.get('system', 'SNES'), x.get('title', '').casefold()))
+        else: result.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+        page_size = st.selectbox('Itens por página', [25, 50, 100], index=1)
+        pages = max(1, (len(result) + page_size - 1) // page_size)
+        page = st.number_input('Página', min_value=1, max_value=pages, value=1, step=1)
+        start = (int(page) - 1) * page_size
+        current = result[start:start + page_size]
+        st.caption(f'{len(result)} resultado(s) · página {int(page)} de {pages}')
+        if current:
+            rows = []
+            for g in current:
+                rows.append({'Jogo': g.get('title', ''), 'Console': SYSTEMS.get(g.get('system', 'SNES'), {}).get('folder', g.get('system', 'SNES')),
+                             'Capa': 'Sim' if g.get('cover_file_id') else 'Não', 'NFC ativa': 'Sim' if g['id'] in tagged_ids else 'Não',
+                             'Status': 'Ativo' if g.get('active', True) else 'Desativado'})
+            st.dataframe(rows, hide_index=True, use_container_width=True)
+            selected_id = st.selectbox('Administrar jogo', [g['id'] for g in current],
+                format_func=lambda x: games_by_id[x].get('title', 'Jogo'), key='admin_game_selected')
+            selected = games_by_id[selected_id]
             with st.container(border=True):
-                st.markdown(f"**{game.get('title', 'Jogo sem título')}**")
-                st.caption(f"ID: {game.get('id')} · ROM: {game.get('drive_filename', 'ROM no Drive')}")
-                st.caption("Ativo" if game.get("active", True) else "Desativado")
-                if cover_files:
-                    current_cover = game.get("cover_file_id") or ""
-                    cover_options = list(cover_choices)
-                    selected_index = cover_options.index(current_cover) if current_cover in cover_options else 0
-                    with st.form(f"cover_form_{game['id']}"):
-                        chosen_cover = st.selectbox(
-                            "Imagem de fundo desta apresentação",
-                            options=cover_options,
-                            index=selected_index,
-                            format_func=lambda value: cover_choices[value],
-                            key=f"cover_select_{game['id']}",
-                        )
-                        save_cover = st.form_submit_button("Salvar imagem de fundo")
-                    if save_cover:
-                        game["cover_file_id"] = chosen_cover or None
-                        game["cover_filename"] = cover_choices.get(chosen_cover, "") if chosen_cover else ""
-                        try:
-                            save_catalog(service, catalog_id, catalog)
-                            st.success("Imagem de apresentação atualizada. Todas as tags deste jogo usarão esse fundo.")
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Não foi possível atualizar a imagem: {exc}")
-                else:
-                    st.caption("Para adicionar um fundo, envie uma imagem JPG, PNG ou WEBP para a pasta ROMs no Google Drive.")
-                left, right = st.columns([4, 1])
-                with left:
-                    st.caption(f"Imagem atual: {game.get('cover_filename') or 'Fundo padrão'}")
-                with right:
-                    if game.get("active", True):
-                        if st.button("Desativar", key=f"disable_game_{game['id']}"):
-                            game["active"] = False
-                            save_catalog(service, catalog_id, catalog)
-                            st.rerun()
+                st.markdown('**' + selected.get('title', 'Jogo') + '**')
+                st.caption('Arquivo: ' + selected.get('drive_filename', 'não informado') + ' · Console: ' + SYSTEMS.get(selected.get('system', 'SNES'), {}).get('folder', 'SNES'))
+                with st.form('game_edit_form'):
+                    new_title = st.text_input('Nome de exibição', value=selected.get('title', ''))
+                    new_desc = st.text_area('Descrição', value=selected.get('description', ''), height=80)
+                    save = st.form_submit_button('Salvar alterações')
+                if save:
+                    if not new_title.strip(): st.error('Informe um nome para o jogo.')
                     else:
-                        if st.button("Ativar", key=f"enable_game_{game['id']}"):
-                            game["active"] = True
-                            save_catalog(service, catalog_id, catalog)
-                            st.rerun()
-
-    with tags_tab:
-        st.subheader("Gerar etiqueta individual")
-        active_games = [game for game in catalog["games"] if game.get("active", True)]
-        if not active_games:
-            st.info("Cadastre pelo menos um jogo ativo.")
+                        selected['title'] = new_title.strip()
+                        selected['description'] = new_desc.strip()
+                        save_catalog(service, catalog_id, catalog)
+                        st.success('Jogo atualizado.')
+                        st.rerun()
+                if selected.get('active', True):
+                    if st.button('Desativar jogo', key='deactivate_' + selected_id):
+                        selected['active'] = False
+                        save_catalog(service, catalog_id, catalog)
+                        st.rerun()
+                else:
+                    if st.button('Reativar jogo', key='activate_' + selected_id):
+                        selected['active'] = True
+                        save_catalog(service, catalog_id, catalog)
+                        st.rerun()
         else:
-            game_labels = {game["id"]: game["title"] for game in active_games}
-            with st.form("create_tag"):
-                selected_game = st.selectbox(
-                    "Jogo associado",
-                    options=list(game_labels),
-                    format_func=lambda value: game_labels[value],
-                )
-                label = st.text_input("Identificação interna", placeholder="Ex.: UMK3 - chaveiro lote 01")
-                create = st.form_submit_button("Gerar link NFC", type="primary", use_container_width=True)
+            st.info('Nenhum jogo corresponde aos filtros.')
+
+    with nfc:
+        st.subheader('Etiquetas NFC')
+        active_games = sorted([g for g in games if g.get('active', True)], key=lambda x: x.get('title', '').casefold())
+        if active_games:
+            with st.form('create_tag'):
+                chosen = st.selectbox('Jogo associado', [g['id'] for g in active_games], format_func=lambda x: games_by_id[x].get('title', 'Jogo'))
+                label = st.text_input('Identificação interna', placeholder='Ex.: Mario World · lote 01')
+                create = st.form_submit_button('Gerar link NFC', type='primary', use_container_width=True)
             if create:
                 token = secrets.token_urlsafe(32)
-                catalog["tags"].append({
-                    "id": uuid.uuid4().hex,
-                    "token": token,
-                    "game_id": selected_game,
-                    "label": label.strip(),
-                    "active": True,
-                    "created_at": timestamp(),
-                    "revoked_at": None,
-                })
-                try:
-                    save_catalog(service, catalog_id, catalog)
-                    link = f"{public_url()}/?tag={token}"
-                    st.success("Etiqueta criada. Grave esta URL como registro NFC do tipo URL/URI.")
-                    st.code(link, language=None)
-                    st.caption("Copie e guarde este endereço agora. O token completo não será exibido novamente.")
-                except Exception as exc:
-                    st.error(f"Não foi possível gravar a etiqueta no catálogo privado: {exc}")
-
-        st.divider()
-        st.subheader("Etiquetas cadastradas")
-        games_by_id = {game["id"]: game for game in catalog["games"]}
-        for tag in reversed(catalog["tags"]):
-            linked_game = games_by_id.get(tag.get("game_id"), {})
-            status = "Ativa" if tag.get("active") else "Revogada"
+                catalog['tags'].append({'id': uuid.uuid4().hex, 'token': token, 'game_id': chosen, 'label': label.strip(),
+                    'active': True, 'created_at': timestamp(), 'revoked_at': None})
+                save_catalog(service, catalog_id, catalog)
+                st.success('Etiqueta criada. Grave o endereço abaixo como URL/URI na NFC.')
+                st.code(f'{public_url()}/?tag={token}')
+        else:
+            st.info('Sincronize a biblioteca para disponibilizar jogos para associação.')
+        search_tag = st.text_input('Buscar etiqueta ou jogo', key='nfc_search').strip().casefold()
+        tag_state = st.selectbox('Filtrar etiquetas', ['Todas', 'Ativas', 'Revogadas'], key='nfc_state')
+        for tag in reversed(tags):
+            linked = games_by_id.get(tag.get('game_id'), {})
+            if tag_state == 'Ativas' and not tag.get('active'): continue
+            if tag_state == 'Revogadas' and tag.get('active'): continue
+            if search_tag and search_tag not in (tag.get('label', '') + ' ' + linked.get('title', '')).casefold(): continue
             with st.container(border=True):
-                c1, c2 = st.columns([4, 1])
-                with c1:
-                    st.markdown(f"**{tag.get('label') or 'Etiqueta sem nome'}**")
-                    st.caption(f"{linked_game.get('title', 'Jogo removido')} · {status} · {tag.get('created_at', '')}")
-                with c2:
-                    if tag.get("active"):
-                        if st.button("Revogar", key=f"revoke_{tag['id']}"):
-                            tag["active"] = False
-                            tag["revoked_at"] = timestamp()
-                            try:
-                                save_catalog(service, catalog_id, catalog)
-                                st.success("Etiqueta revogada.")
-                                st.rerun()
-                            except Exception as exc:
-                                st.error(f"Não foi possível revogar: {exc}")
+                left, right = st.columns([4, 1])
+                left.markdown('**' + (tag.get('label') or 'Etiqueta sem nome') + '**')
+                left.caption(linked.get('title', 'Jogo removido') + ' · ' + ('Ativa' if tag.get('active') else 'Revogada'))
+                if tag.get('active') and right.button('Revogar', key='revoke_' + tag['id']):
+                    tag['active'] = False
+                    tag['revoked_at'] = timestamp()
+                    save_catalog(service, catalog_id, catalog)
+                    st.rerun()
 
-    with setup_tab:
-        st.subheader("Configuração da integração")
-        st.markdown(
-            """
-            **Conta proprietária do Drive:** nossogpt.2025@gmail.com
-
-            **Conta de serviço:** chaveirojogos-app@chaveirojogos.iam.gserviceaccount.com
-
-            - Compartilhe a pasta ROMs com a conta de serviço como **Leitor**.
-            - Compartilhe apenas o arquivo catalog.json com a conta de serviço como **Editor**.
-            - Mantenha ambos os recursos com acesso geral **Restrito**.
-            - Nunca coloque a chave JSON no GitHub.
-            """
-        )
-        st.code(
-            'PUBLIC_APP_URL = "https://chaveirojogos.streamlit.app"\\n'
-            'ADMIN_PASSWORD = "SENHA_FORTE"\\n'
-            'DRIVE_ROM_FOLDER_ID = "' + folder_id + '"\\n'
-            'DRIVE_CATALOG_FILE_ID = "' + catalog_id + '"\\n\\n'
-            "GCP_SERVICE_ACCOUNT_JSON = '''COLE_AQUI_O_CONTEUDO_COMPLETO_DO_JSON_DA_CONTA_DE_SERVICO'''",
-            language="toml",
-        )
-        st.warning("Configure esses valores em Streamlit Cloud → App settings → Secrets. O conteúdo da credencial deve ficar somente nos Secrets.")
-
+    with sync:
+        st.subheader('Arquivos e sincronização')
+        st.write('Envie cada jogo e sua capa para as pastas correspondentes. O nome-base deve ser idêntico; a extensão pode ser diferente.')
+        st.code('ROMs/\n├── SNES/\n│   ├── Jogos/\n│   └── Capas/\n├── Game Boy/\n│   ├── Jogos/\n│   └── Capas/\n├── Game Boy Color/\n│   ├── Jogos/\n│   └── Capas/\n├── Game Boy Advance/\n│   ├── Jogos/\n│   └── Capas/\n├── PlayStation/\n│   ├── Jogos/\n│   └── Capas/\n└── BIOS/', language='text')
+        st.caption('Formatos reconhecidos: SNES .sfc/.smc e variantes; GB .gb; GBC .gbc; GBA .gba; PS1 .chd. A BIOS do PS1 pode ser necessária para compatibilidade.')
+        if st.button('Sincronizar biblioteca agora', type='primary', use_container_width=True):
+            try:
+                with st.spinner('Lendo as pastas e associando capas...'):
+                    scan, added, linked, duplicates = sync_library(service, folder_id, catalog)
+                    save_catalog(service, catalog_id, catalog)
+                st.success(f'Sincronização concluída: {added} jogo(s) novo(s), {linked} capa(s) associada(s).')
+                st.info(f'{len(scan[\'games\'])} arquivo(s) de jogos e {len(scan[\'covers\'])} capa(s) encontrados.')
+                if duplicates: st.warning(f'{duplicates} jogo(s) possuem mais de uma capa com o mesmo nome-base. Revise as duplicidades.')
+                for warning in scan['warnings']: st.warning(warning)
+                st.rerun()
+            except Exception as exc:
+                st.error('Falha na sincronização: ' + str(exc))
         st.divider()
-        st.subheader("Diagnóstico da pasta ROMs")
-        st.caption("Use este teste se algum arquivo enviado ao Drive não aparecer na lista de jogos.")
-        if st.button("Verificar acesso e arquivos da pasta ROMs", key="diagnose_rom_folder"):
+        if st.button('Diagnosticar pasta ROMs'):
             try:
                 report = diagnose_rom_folder(service, folder_id)
-                st.success(f"A conta de serviço conseguiu acessar a pasta “{report['folder_name']}”.")
-                st.write(f"Arquivos e subpastas diretamente dentro dela: **{report['total_children']}**.")
-                st.write(f"Arquivos com extensão reconhecida: **{len(report['recognized'])}**.")
-                if report["recognized"]:
-                    st.write("ROMs reconhecidas:")
-                    for item in report["recognized"]:
-                        st.write(f"• {item['name']} — {item['extension']} — {item['size']} bytes")
-                if report["unrecognized"]:
-                    st.write("Outros arquivos encontrados (não são tratados como ROM):")
-                    for item in report["unrecognized"]:
-                        st.write(f"• {item['name']} — {item['extension']} — {item['size']} bytes")
-                if not report["total_children"]:
-                    st.warning("A pasta está vazia para a conta de serviço. Confira se o arquivo foi enviado diretamente para esta pasta e se ela foi compartilhada com a conta de serviço.")
-                elif not report["recognized"]:
-                    st.warning("Há arquivos na pasta, mas nenhum usa uma extensão aceita: .sfc, .smc, .fig, .gd3, .gd7, .dx2, .bsx ou .swc.")
-            except Exception as exc:
-                st.error("Não foi possível listar o conteúdo da pasta ROMs.")
-                st.code(str(exc))
+                st.success('Acesso confirmado à pasta ' + report['folder_name'])
+                st.write('Itens na raiz: ' + str(report['total_children']))
+                for item in report['unrecognized'][:50]: st.write(item['name'] + ' · ' + item['extension'])
+            except Exception as exc: st.error(str(exc))
 
+    with settings:
+        st.subheader('Configuração e segurança')
+        st.markdown('A conta de serviço deve ter acesso **Leitor** à pasta ROMs e **Editor** somente ao catalog.json. Mantenha todos os arquivos privados e nunca publique a credencial JSON no GitHub.')
+        st.info('Os jogos SNES que já estavam diretamente na raiz da pasta ROMs continuam sendo reconhecidos. Você poderá migrá-los gradualmente para SNES/Jogos e SNES/Capas.')
 
 def render_customer_game(token: str):
     if not token or len(token) > 200:
@@ -566,19 +526,22 @@ def render_customer_game(token: str):
 
     try:
         with st.spinner("Preparando sua apresentação..."):
-            rom_bytes, _filename = download_rom(service, game["drive_file_id"], folder_id)
+            game_system = game.get("system", "SNES")
+            rom_folder_id = game.get("drive_folder_id") or folder_id
+            rom_bytes, _filename = download_rom(service, game["drive_file_id"], rom_folder_id, game_system)
             cover_data_uri = ""
             cover_id = game.get("cover_file_id")
             if cover_id:
                 try:
-                    cover_bytes, cover_mime = download_cover_image(service, cover_id, folder_id)
+                    cover_folder_id = game.get("cover_folder_id") or folder_id
+                    cover_bytes, cover_mime = download_cover_image(service, cover_id, cover_folder_id)
                     cover_base64 = base64.b64encode(cover_bytes).decode("ascii")
                     cover_data_uri = f"data:{cover_mime};base64,{cover_base64}"
                 except Exception:
                     # The game remains playable if its optional artwork is missing.
                     cover_data_uri = ""
         st.html(
-            make_player_html(game["title"], game.get("description", ""), rom_bytes, cover_data_uri),
+            make_player_html(game["title"], game.get("description", ""), rom_bytes, cover_data_uri, SYSTEMS.get(game_system, SYSTEMS["SNES"])["core"]),
             width="stretch",
             unsafe_allow_javascript=True,
         )
