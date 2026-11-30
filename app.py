@@ -169,6 +169,9 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 .name{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{color:#9eabc2;font-size:11px}
 #game{display:block;position:relative;flex:0 0 auto;width:100%;min-width:0;height:min(74vh,660px);min-height:400px;margin:0 auto 24px;overflow:visible!important}
+/* Em tela cheia, o player precisa ocupar o viewport inteiro; manter o limite de altura do modo normal deixa a barra inferior fora da área tocável. */
+#game:fullscreen,#game:-webkit-full-screen{width:100vw!important;height:100vh!important;height:100dvh!important;min-height:100vh!important;min-height:100dvh!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;background:#000!important}
+#game:fullscreen canvas,#game:-webkit-full-screen canvas{max-width:100%!important;max-height:100vh!important;max-height:100dvh!important}
 #game canvas{max-width:100%!important}
 .foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
 
