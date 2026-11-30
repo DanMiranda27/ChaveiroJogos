@@ -204,8 +204,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   const playButton = document.getElementById("play");
   let gameStarted = false;
 
-  let gameStarted = false;
-
   playButton.addEventListener("click", function() {
     gameStarted = true;
     intro.style.display = "none";
