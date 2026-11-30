@@ -171,80 +171,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
 #game canvas{max-width:100%!important}
 .foot{color:#8492aa;font-size:11px;text-align:center;padding-top:8px}
 
-/* Fullscreen: reserve the whole screen for the emulator canvas. */
-#chaveiro-player-root.is-playing #console{
-  position:absolute;inset:0;display:flex;flex-direction:column;
-  width:100%;height:100%;min-height:0;padding:0;margin:0;
-  overflow:hidden;background:#05070c;border:0;border-radius:0
-}
-#chaveiro-player-root.is-playing .top{display:none}
-#chaveiro-player-root.is-playing #game{
-  position:absolute;inset:0;flex:none;width:100%!important;height:100%!important;
-  min-height:0!important;max-height:none!important;margin:0;overflow:hidden
-}
-#chaveiro-player-root.is-playing #game .ejs_parent,
-#chaveiro-player-root.is-playing #game .ejs_game,
-#chaveiro-player-root.is-playing #game .ejs_canvas_parent{
-  width:100%!important;height:100%!important;min-height:0!important
-}
-#chaveiro-player-root.is-playing #game canvas,
-#chaveiro-player-root.is-playing #game canvas.ejs_canvas{
-  display:block;width:100%!important;height:100%!important;
-  max-width:none!important;max-height:none!important;
-  object-fit:contain!important;object-position:center!important
-}
-#chaveiro-player-root.is-playing .foot{display:none!important}
-/* Larger, easier-to-hit native EmulatorJS toolbar buttons. */
-#chaveiro-player-root.is-playing .ejs_menu_bar{z-index:10001}
-#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{
-  min-width:50px!important;min-height:50px!important;padding:10px!important;
-  margin:0 2px!important;touch-action:manipulation
-}
-#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg,
-#chaveiro-player-root.is-playing .ejs_menu_bar svg{
-  width:28px!important;height:28px!important
-}
-#chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_text{
-  font-size:13px!important;line-height:1.2!important
-}
-#chaveiro-player-root.is-playing{
-  position:fixed;inset:0;z-index:2147483000;width:100vw;height:100vh;height:100dvh;
-  min-height:0;overflow:hidden;background:#05070c
-}
-#chaveiro-player-root.is-playing #console{
-  display:flex;flex-direction:column;width:100%;height:100%;min-height:0;
-  padding:8px;background:#05070c;border:0;border-radius:0;overflow:hidden
-}
-#chaveiro-player-root.is-playing .top{flex:0 0 34px;width:100%;margin:0 auto 5px}
-#chaveiro-player-root.is-playing #game{
-  flex:1 1 auto;width:100%;height:calc(100vh - 48px);height:calc(100dvh - 48px);
-  min-height:0;max-height:none;margin:0
-}
-#rotate-hint{
-  display:none;position:fixed;inset:0;z-index:2147483001;align-items:center;justify-content:center;
-  padding:28px;background:rgba(3,7,15,.96);color:#fff;text-align:center
-}
-#chaveiro-player-root.show-rotate-hint #rotate-hint{display:flex}
-.rotate-card{max-width:330px}
-.rotate-symbol{font-size:62px;line-height:1;margin-bottom:22px}
-.rotate-card strong{display:block;font-size:21px;margin-bottom:10px}
-.rotate-card span{color:#c3cede;font-size:14px;line-height:1.5}
-@media(max-width:600px){
- #intro{min-height:680px;padding:24px 14px;border-radius:12px}
- .cover-shell{width:min(66vw,245px);height:min(38vh,325px);min-height:235px;margin-bottom:20px;padding:7px}
- #chaveiro-player-root h1{font-size:clamp(25px,8vw,36px)}
- .desc{margin-bottom:19px}
- #console{padding:7px;border-radius:10px}
- #game{min-height:300px;height:58vh}
- .hint{display:none}
- #chaveiro-player-root.is-playing{padding:0}
- #chaveiro-player-root.is-playing #console{padding:5px}
- #chaveiro-player-root.is-playing .name{font-size:12px}
- #chaveiro-player-root.is-playing #game{height:calc(100vh - 42px);height:calc(100dvh - 42px)}
- #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button{min-width:50px!important;min-height:50px!important}
- #chaveiro-player-root.is-playing .ejs_menu_bar .ejs_menu_button svg{width:29px!important;height:29px!important}
- #chaveiro-player-root #play{width:min(100%,340px);min-width:0}
-}
 </style>
 <section id="intro">
   __COVER_MARKUP__
@@ -264,9 +190,6 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   <div id="game"></div>
   <div class="foot">Controles virtuais disponíveis no celular</div>
 </section>
-<div id="rotate-hint" role="status" aria-live="polite">
-  <div class="rotate-card"><div class="rotate-symbol">↻</div><strong>Gire o celular</strong><span>Para aproveitar melhor o jogo, mantenha o aparelho na horizontal.</span></div>
-</div>
 <script>
 (function() {
   const encoded = __ROM_JSON__;
@@ -277,48 +200,11 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
   const playButton = document.getElementById("play");
   let gameStarted = false;
 
-  function updateRotateHint() {
-    const isTouchDevice = (navigator.maxTouchPoints || 0) > 0;
-    const isPortrait = window.matchMedia
-      ? window.matchMedia("(orientation: portrait)").matches
-      : window.innerHeight > window.innerWidth;
-    root.classList.toggle("show-rotate-hint", gameStarted && isTouchDevice && isPortrait);
-  }
-
-  async function enterGameView() {
-    root.classList.add("is-playing");
-
-    // This is invoked from the player's tap, preserving browser user activation.
-    try {
-      if (root.requestFullscreen) {
-        await root.requestFullscreen({navigationUI: "hide"});
-      } else if (root.webkitRequestFullscreen) {
-        root.webkitRequestFullscreen();
-      }
-    } catch (error) {
-      // Keep the fixed full-window fallback when native fullscreen is unavailable.
-    }
-
-    // Orientation locking is mainly supported on Android/Chromium and requires fullscreen.
-    try {
-      if (screen.orientation && typeof screen.orientation.lock === "function") {
-        await screen.orientation.lock("landscape");
-      }
-    } catch (error) {
-      // Unsupported browsers receive a rotate-phone prompt instead.
-    }
-
-    updateRotateHint();
-  }
-
   playButton.addEventListener("click", function() {
     gameStarted = true;
     intro.style.display = "none";
     consolePanel.style.display = "flex";
     consolePanel.classList.add("active");
-
-    // Start the fullscreen request immediately from the user gesture.
-    const displayRequest = enterGameView();
 
     const binary = atob(encoded);
     const bytes = new Uint8Array(binary.length);
@@ -337,20 +223,8 @@ def make_player_html(title: str, description: str, rom_data: bytes, cover_data_u
     loader.src = dataPath + "loader.js";
     document.body.appendChild(loader);
 
-    displayRequest.catch(function() {});
   });
 
-  document.addEventListener("fullscreenchange", function() {
-    if (gameStarted && !document.fullscreenElement) {
-      root.classList.remove("is-playing");
-      updateRotateHint();
-    }
-  });
-  window.addEventListener("orientationchange", updateRotateHint);
-  if (screen.orientation && screen.orientation.addEventListener) {
-    screen.orientation.addEventListener("change", updateRotateHint);
-  }
-  window.addEventListener("resize", updateRotateHint);
 })();
 </script>
 </div>"""
