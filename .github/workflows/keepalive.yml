@@ -47,11 +47,6 @@ jobs:
               r"has gone to sleep|would you like to wake it back up",
               re.IGNORECASE,
           )
-          # Confirm the real customer landing screen shown by ChaveiroJogos.
-          ready_re = re.compile(
-              r"SUA DIVERSÃO COMEÇA AQUI|Jogos clássicos",
-              re.IGNORECASE,
-          )
 
           def body_text(page):
               try:
@@ -61,10 +56,6 @@ jobs:
 
           def is_sleeping(page):
               return bool(sleep_re.search(body_text(page)))
-
-          def is_ready(page):
-              text = body_text(page)
-              return bool(ready_re.search(text)) and not sleep_re.search(text)
 
           def click_wake_button(page):
               button = page.get_by_role(
@@ -99,20 +90,26 @@ jobs:
                   print("Hibernação detectada. Solicitando reativação.")
                   click_wake_button(page)
 
+              # Considera o serviço acessível quando o próprio título do app
+              # está presente e a página de hibernação não está mais visível.
+              # Não depende do texto de apresentação, que pode não estar no
+              # texto acessível do body em todas as renderizações do Streamlit.
               deadline = time.monotonic() + 360
               next_reload = time.monotonic() + 20
               app_ready = False
 
               while time.monotonic() < deadline:
-                  if is_ready(page):
-                      # Verify that the actual landing screen remains available.
-                      page.wait_for_timeout(10_000)
-                      if is_ready(page):
+                  sleeping = is_sleeping(page)
+                  title = page.title()
+
+                  if sleeping:
+                      if click_wake_button(page):
+                          next_reload = time.monotonic() + 15
+                  elif "chaveirojogos" in title.casefold():
+                      page.wait_for_timeout(20_000)
+                      if not is_sleeping(page) and "chaveirojogos" in page.title().casefold():
                           app_ready = True
                           break
-
-                  if is_sleeping(page):
-                      click_wake_button(page)
 
                   if time.monotonic() >= next_reload:
                       try:
@@ -131,9 +128,8 @@ jobs:
               if not app_ready:
                   print(f"Título final observado: {page.title()!r}")
                   print(f"Tela de hibernação presente: {is_sleeping(page)}")
-                  print(f"Tela inicial reconhecida: {is_ready(page)}")
-                  raise RuntimeError("A tela inicial do ChaveiroJogos não ficou acessível dentro de 6 minutos.")
+                  raise RuntimeError("O ChaveiroJogos não confirmou acesso dentro de 6 minutos.")
 
-              print("Tela inicial do ChaveiroJogos confirmada; verificação concluída.")
+              print("ChaveiroJogos acessível e sem tela de hibernação; verificação concluída.")
               browser.close()
           PY
