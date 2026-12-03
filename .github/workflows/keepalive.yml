@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: chaveirojogos-keepalive
+  group: chaveirojogos-keepalive-v2
   cancel-in-progress: true
 
 jobs:
