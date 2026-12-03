@@ -1,0 +1,108 @@
+name: Keep ChaveiroJogos awake
+
+on:
+  schedule:
+    # Visits the real app in a browser every 30 minutes.
+    # Offset from the hour to reduce GitHub scheduler congestion.
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chaveirojogos-keepalive
+  cancel-in-progress: true
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install headless browser
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Visit the app and wake it if necessary
+        env:
+          APP_URL: https://chaveirojogos.streamlit.app/
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import sys
+          from playwright.sync_api import sync_playwright
+
+          app_url = os.environ["APP_URL"]
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.set_default_timeout(20_000)
+
+              response = page.goto(
+                  app_url,
+                  wait_until="domcontentloaded",
+                  timeout=120_000,
+              )
+
+              if response is not None and response.status >= 400:
+                  raise RuntimeError(
+                      f"O app respondeu com HTTP {response.status}."
+                  )
+
+              page.wait_for_timeout(5_000)
+              body = page.locator("body").inner_text()
+
+              if re.search(
+                  r"has gone to sleep|would you like to wake it back up",
+                  body,
+                  re.IGNORECASE,
+              ):
+                  print("Hibernação detectada. Solicitando reativação automática.")
+                  wake_button = page.get_by_role(
+                      "button",
+                      name=re.compile(
+                          r"yes.*get this app back up",
+                          re.IGNORECASE,
+                      ),
+                  )
+
+                  if wake_button.count() == 0:
+                      wake_button = page.get_by_text(
+                          re.compile(
+                              r"yes, get this app back up",
+                              re.IGNORECASE,
+                          )
+                      )
+
+                  if wake_button.count() == 0:
+                      raise RuntimeError(
+                          "A tela de hibernação apareceu, mas o botão de "
+                          "reativação não foi localizado."
+                      )
+
+                  wake_button.first.click()
+              else:
+                  print("A tela de hibernação não foi encontrada.")
+
+              page.wait_for_function(
+                  """() =>
+                      document.querySelector('[data-testid="stAppViewContainer"]') !== null
+                      || document.querySelector('.stApp') !== null
+                  """,
+                  timeout=240_000,
+              )
+
+              # Keeps the real Streamlit page and its WebSocket alive briefly.
+              page.wait_for_timeout(20_000)
+              print("ChaveiroJogos carregado e acessível.")
+              browser.close()
+          PY
