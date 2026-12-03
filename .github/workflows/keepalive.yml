@@ -1,6 +1,9 @@
 name: Keep ChaveiroJogos awake
 
 on:
+  push:
+    paths:
+      - .github/workflows/keepalive.yml
   schedule:
     # Visits the real app in a browser every 30 minutes.
     # Offset from the hour to reduce GitHub scheduler congestion.
