@@ -5,8 +5,7 @@ on:
     paths:
       - .github/workflows/keepalive.yml
   schedule:
-    # Visits the real app in a browser every 30 minutes.
-    # Offset from the hour to reduce GitHub scheduler congestion.
+    # Visits the app every 30 minutes.
     - cron: "7,37 * * * *"
   workflow_dispatch:
 
@@ -20,7 +19,7 @@ concurrency:
 jobs:
   keepalive:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -40,72 +39,116 @@ jobs:
           python - <<'PY'
           import os
           import re
-          import sys
+          import time
           from playwright.sync_api import sync_playwright
 
           app_url = os.environ["APP_URL"]
+          sleep_re = re.compile(
+              r"has gone to sleep|would you like to wake it back up",
+              re.IGNORECASE,
+          )
+          # This phrase is rendered by ChaveiroJogos on its normal landing page.
+          ready_re = re.compile(
+              r"Aproxime a tag NFC do seu chaveiro para abrir o jogo",
+              re.IGNORECASE,
+          )
+
+          def body_text(page):
+              try:
+                  return re.sub(r"\\s+", " ", page.locator("body").inner_text(timeout=10_000))
+              except Exception:
+                  return ""
+
+          def click_wake_button(page):
+              button = page.get_by_role(
+                  "button",
+                  name=re.compile(r"yes.*get this app back up", re.IGNORECASE),
+              )
+              if button.count() == 0:
+                  button = page.get_by_text(
+                      re.compile(r"yes, get this app back up", re.IGNORECASE)
+                  )
+              if button.count() and button.first.is_visible() and button.first.is_enabled():
+                  button.first.click(timeout=15_000)
+                  print("Solicitação de reativação enviada.")
+                  return True
+              print("Tela de hibernação presente, mas o botão ainda não está disponível.")
+              return False
 
           with sync_playwright() as p:
               browser = p.chromium.launch(headless=True)
               page = browser.new_page()
-              page.set_default_timeout(20_000)
+              page.set_default_timeout(15_000)
 
               response = page.goto(
                   app_url,
                   wait_until="domcontentloaded",
                   timeout=120_000,
               )
-
               if response is not None and response.status >= 400:
-                  raise RuntimeError(
-                      f"O app respondeu com HTTP {response.status}."
-                  )
+                  raise RuntimeError(f"O app respondeu com HTTP {response.status}.")
 
-              page.wait_for_timeout(5_000)
-              body = page.locator("body").inner_text()
-
-              if re.search(
-                  r"has gone to sleep|would you like to wake it back up",
-                  body,
-                  re.IGNORECASE,
-              ):
+              state = body_text(page)
+              last_wake_click = 0.0
+              if sleep_re.search(state):
                   print("Hibernação detectada. Solicitando reativação automática.")
-                  wake_button = page.get_by_role(
-                      "button",
-                      name=re.compile(
-                          r"yes.*get this app back up",
-                          re.IGNORECASE,
-                      ),
+                  if click_wake_button(page):
+                      last_wake_click = time.monotonic()
+              else:
+                  print("Tela inicial consultada; verificando se o app está ativo.")
+
+              # Streamlit Cloud pode levar alguns minutos para iniciar o servidor.
+              # Reconsultamos a URL durante a recuperação, sem depender de classes
+              # internas do DOM que podem mudar entre versões do Streamlit.
+              deadline = time.monotonic() + 420
+              next_reload = time.monotonic() + 20
+              app_ready = False
+
+              while time.monotonic() < deadline:
+                  state = body_text(page)
+
+                  if ready_re.search(state) and not sleep_re.search(state):
+                      # Confirma que a tela inicial continua presente após breve espera.
+                      page.wait_for_timeout(8_000)
+                      confirmed = body_text(page)
+                      if ready_re.search(confirmed) and not sleep_re.search(confirmed):
+                          app_ready = True
+                          break
+
+                  if sleep_re.search(state):
+                      now = time.monotonic()
+                      # Retry at most once per minute in case the first wake request
+                      # did not reach Streamlit Cloud.
+                      if now - last_wake_click >= 60:
+                          if click_wake_button(page):
+                              last_wake_click = now
+
+                  now = time.monotonic()
+                  if now >= next_reload:
+                      try:
+                          refreshed = page.reload(
+                              wait_until="domcontentloaded",
+                              timeout=90_000,
+                          )
+                          if refreshed is not None and refreshed.status >= 500:
+                              print(f"Resposta temporária HTTP {refreshed.status}; aguardando nova tentativa.")
+                      except Exception as exc:
+                          print(f"Nova consulta ainda não carregou ({type(exc).__name__}); tentando novamente.")
+                      next_reload = time.monotonic() + 20
+                  else:
+                      page.wait_for_timeout(5_000)
+
+              if not app_ready:
+                  state = body_text(page)
+                  title = page.title()
+                  print(f"Título observado: {title!r}")
+                  print(f"Tela de hibernação ainda presente: {bool(sleep_re.search(state))}")
+                  raise RuntimeError(
+                      "O ChaveiroJogos não confirmou a tela inicial dentro de 7 minutos."
                   )
 
-                  if wake_button.count() == 0:
-                      wake_button = page.get_by_text(
-                          re.compile(
-                              r"yes, get this app back up",
-                              re.IGNORECASE,
-                          )
-                      )
-
-                  if wake_button.count() == 0:
-                      raise RuntimeError(
-                          "A tela de hibernação apareceu, mas o botão de "
-                          "reativação não foi localizado."
-                      )
-
-                  wake_button.first.click()
-              else:
-                  print("A tela de hibernação não foi encontrada.")
-
-              page.wait_for_function(
-                  """() =>
-                      document.querySelector('[data-testid="stAppViewContainer"]') !== null
-                      || document.querySelector('.stApp') !== null
-                  """,
-                  timeout=240_000,
-              )
-
-              # Keeps the real Streamlit page and its WebSocket alive briefly.
+              # Keeps the actual Streamlit page and its WebSocket active briefly.
               page.wait_for_timeout(20_000)
-              print("ChaveiroJogos carregado e acessível.")
+              print("ChaveiroJogos carregado e acessível; verificação concluída.")
               browser.close()
           PY
