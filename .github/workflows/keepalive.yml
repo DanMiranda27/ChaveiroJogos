@@ -49,7 +49,7 @@ jobs:
               re.IGNORECASE,
           )
           ready_re = re.compile(
-              r"Aproxime a tag NFC do seu chaveiro para abrir o jogo\\.?",
+              r"Aproxime a tag NFC do seu chaveiro para abrir o jogo\.?",
               re.IGNORECASE,
           )
 
@@ -59,7 +59,7 @@ jobs:
                       "(element) => element.innerText || element.textContent || ''"
                   )
                   normalized = unicodedata.normalize("NFKC", raw or "")
-                  return re.sub(r"\\s+", " ", normalized).strip()
+                  return re.sub(r"\s+", " ", normalized).strip()
               except Exception:
                   return ""
 
