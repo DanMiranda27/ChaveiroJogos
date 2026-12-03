@@ -40,6 +40,7 @@ jobs:
           import os
           import re
           import time
+          import unicodedata
           from playwright.sync_api import sync_playwright
 
           app_url = os.environ["APP_URL"]
@@ -47,15 +48,27 @@ jobs:
               r"has gone to sleep|would you like to wake it back up",
               re.IGNORECASE,
           )
+          ready_re = re.compile(
+              r"Aproxime a tag NFC do seu chaveiro para abrir o jogo\\.?",
+              re.IGNORECASE,
+          )
 
           def body_text(page):
               try:
-                  return re.sub(r"\\s+", " ", page.locator("body").inner_text(timeout=5_000))
+                  raw = page.locator("body").evaluate(
+                      "(element) => element.innerText || element.textContent || ''"
+                  )
+                  normalized = unicodedata.normalize("NFKC", raw or "")
+                  return re.sub(r"\\s+", " ", normalized).strip()
               except Exception:
                   return ""
 
           def is_sleeping(page):
               return bool(sleep_re.search(body_text(page)))
+
+          def is_ready(page):
+              text = body_text(page)
+              return bool(ready_re.search(text)) and not sleep_re.search(text)
 
           def click_wake_button(page):
               button = page.get_by_role(
@@ -90,26 +103,20 @@ jobs:
                   print("Hibernação detectada. Solicitando reativação.")
                   click_wake_button(page)
 
-              # Considera o serviço acessível quando o próprio título do app
-              # está presente e a página de hibernação não está mais visível.
-              # Não depende do texto de apresentação, que pode não estar no
-              # texto acessível do body em todas as renderizações do Streamlit.
               deadline = time.monotonic() + 360
               next_reload = time.monotonic() + 20
               app_ready = False
 
               while time.monotonic() < deadline:
-                  sleeping = is_sleeping(page)
-                  title = page.title()
-
-                  if sleeping:
-                      if click_wake_button(page):
-                          next_reload = time.monotonic() + 15
-                  elif "chaveirojogos" in title.casefold():
-                      page.wait_for_timeout(20_000)
-                      if not is_sleeping(page) and "chaveirojogos" in page.title().casefold():
+                  if is_ready(page):
+                      print("Mensagem de boas-vindas do ChaveiroJogos localizada.")
+                      page.wait_for_timeout(5_000)
+                      if is_ready(page):
                           app_ready = True
                           break
+
+                  if is_sleeping(page):
+                      click_wake_button(page)
 
                   if time.monotonic() >= next_reload:
                       try:
@@ -128,8 +135,9 @@ jobs:
               if not app_ready:
                   print(f"Título final observado: {page.title()!r}")
                   print(f"Tela de hibernação presente: {is_sleeping(page)}")
-                  raise RuntimeError("O ChaveiroJogos não confirmou acesso dentro de 6 minutos.")
+                  print(f"Mensagem de boas-vindas encontrada: {is_ready(page)}")
+                  raise RuntimeError("A tela inicial do ChaveiroJogos não ficou acessível dentro de 6 minutos.")
 
-              print("ChaveiroJogos acessível e sem tela de hibernação; verificação concluída.")
+              print("Mensagem correta da tela inicial confirmada; verificação concluída.")
               browser.close()
           PY
